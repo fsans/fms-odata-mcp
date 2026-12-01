@@ -1,6 +1,10 @@
 import { ODataResponse } from "./odata-client.js";
 import { FMServerVersion, isFeatureSupported } from "./fm-version.js";
 
+// Escape regex metacharacters so table names are matched literally
+// (FileMaker permits '.', '+', '(', etc. in names).
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /**
  * OData Response Parser
  * Formats OData responses for MCP tools
@@ -130,16 +134,13 @@ export class ODataParser {
     const fields: FieldInfo[] = [];
     const enriched = !!serverVersion && isFeatureSupported(serverVersion, "metadata_comments");
 
-    // Escape regex metacharacters in the table name to avoid injection and
-    // accidental matches (FileMaker permits '.', '+', '(', etc. in names).
-    const safeTableName = tableName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-    // Find the EntityType definition for this table
-    const entityTypeRegex = new RegExp(
-      `<EntityType\\s+Name="${safeTableName}"[^>]*>([\\s\\S]*?)</EntityType>`,
-      "i"
-    );
-    const entityTypeMatch = metadataXml.match(entityTypeRegex);
+    // FileMaker names the EntityType differently from the EntitySet (e.g.
+    // EntitySet "contact" → EntityType "<namespace>.contact_"), so resolve the
+    // type through the EntitySet first and fall back to the table name itself.
+    const typeName = this.resolveEntityTypeName(metadataXml, tableName);
+    const entityTypeMatch =
+      this.matchEntityType(metadataXml, typeName) ??
+      (typeName !== tableName ? this.matchEntityType(metadataXml, tableName) : null);
 
     if (!entityTypeMatch) {
       return fields;
@@ -237,6 +238,34 @@ export class ODataParser {
     }
 
     return fields;
+  }
+
+  /**
+   * Resolve the unqualified EntityType name for an EntitySet using its
+   * `EntityType` attribute, stripping the schema namespace. Returns the table
+   * name unchanged when no matching EntitySet is found.
+   */
+  private static resolveEntityTypeName(metadataXml: string, tableName: string): string {
+    const setTag = metadataXml.match(
+      new RegExp(`<EntitySet\\s+Name="${escapeRegExp(tableName)}"[^>]*>`, "i")
+    )?.[0];
+    const qualified = setTag?.match(/\bEntityType="([^"]+)"/)?.[1];
+    if (!qualified) return tableName;
+
+    const namespace = metadataXml.match(/<Schema\b[^>]*\bNamespace="([^"]+)"/)?.[1];
+    if (namespace && qualified.startsWith(`${namespace}.`)) {
+      return qualified.slice(namespace.length + 1);
+    }
+    return qualified.slice(qualified.lastIndexOf(".") + 1);
+  }
+
+  private static matchEntityType(metadataXml: string, typeName: string): RegExpMatchArray | null {
+    return metadataXml.match(
+      new RegExp(
+        `<EntityType\\s+Name="${escapeRegExp(typeName)}"[^>]*>([\\s\\S]*?)</EntityType>`,
+        "i"
+      )
+    );
   }
 
   /**
