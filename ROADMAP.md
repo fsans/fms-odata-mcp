@@ -50,6 +50,10 @@
 - **v0.9.5** — Patch release: `fm_odata_describe_table` (and
   `fm_odata_describe_sessions` field lists) no longer report "No fields found"
   for every table — EntityType is now resolved through the EntitySet mapping.
+- **v0.9.6** — Container field lifecycle: upload/download container content,
+  scalar `$value` field reads, strict upload validation, RFC 5987 filenames,
+  and configurable HTTP body size. 42 tools total (36 standard + 6 optional
+  schema editing).
 
 ---
 
@@ -184,55 +188,31 @@
   committed TLS private key (rotated) and test credential (redacted).
 - **v0.9.5** — `fm_odata_describe_table` field lookup fixed for FileMaker's
   EntitySet → EntityType (`table_`) naming.
-- **Current state**: 395 tests across 18 suites.
+
+### v0.9.6 — Container Fields & Field Values
+
+- **`fm_odata_upload_container`** — Upload GIF/PNG/JPEG/TIFF/PDF content using
+  inline base64 JSON PATCH (default) or a raw binary PATCH (`mode: "binary"`).
+  Base64 input is strictly validated; magic-byte detection warns when it
+  disagrees with the declared content type.
+- **`fm_odata_download_container`** — Download container bytes via
+  `/{field}/$value`, returned as base64 with content type, size, optional
+  filename, and optional repetition support.
+- **`fm_odata_get_field_value`** — Read one scalar field unwrapped via
+  `/{field}/$value` without fetching the full record.
+- **RFC 6266/RFC 5987 filenames** — Upload `Content-Disposition` filenames are
+  quoted/encoded safely; download filenames are parsed from extended and legacy
+  header forms. CR/LF/NUL header injection is rejected.
+- **`MCP_MAX_BODY_SIZE`** — HTTP/HTTPS JSON body limit is configurable
+  (default `50mb`) so large base64 uploads are not rejected by the transport.
+- **Current state**: 473 tests across 20 suites; 42 tools total (36 standard
+  + 6 optional schema editing).
 
 ---
 
 ## 🔧 In Progress / Planned
 
-### 1. Container Field Support — Upload & Download (v0.9.6)
-
-**Status**: 📋 Planned  
-**Priority**: High  
-**Estimated Effort**: 2-3 days  
-**FileMaker Support**: Yes — confirmed via Claris docs / fms-odata-spec.
-Three relevant endpoints:
-
-- **Base64 inline (create/update)** — include base64 string + `@com.filemaker.odata.Filename` /
-  `@com.filemaker.odata.ContentType` annotation properties in POST/PATCH JSON body.
-  Only GIF, PNG, JPEG, TIFF, PDF are supported; media type is inferred from the first bytes.
-- **Binary upload** — `PATCH /{table}({id})/{containerField}` with raw binary body,
-  `Content-Type` header, and `Content-Disposition: inline; filename=...` header.
-- **Binary download** — `GET /{table}({id})/{field}/$value` returns the raw bytes
-  (also works for plain fields — returns the value as text). Container fields are
-  **excluded** from normal record responses, so this is the only way to read them.
-
-**Description**: Full container field lifecycle. Today the MCP can neither upload
-nor download container data — agents must fall back to FileMaker scripts or the
-Data API. Base64 keeps the protocol text-only (works over stdio); binary
-upload/download applies to the HTTP transport path.
-
-**Implementation Tasks**:
-- [ ] `uploadContainerBase64(table, recordId, field, base64Data, filename, contentType)`
-  to `ODataClient` — PATCH JSON body with base64 value + annotation properties
-- [ ] `uploadContainerBinary(table, recordId, field, binaryData, filename, contentType)`
-  to `ODataClient` — PATCH binary body with proper headers
-- [ ] `getFieldValue(table, recordId, field)` / `downloadContainer(...)` to
-  `ODataClient` — GET `/{table}({id})/{field}/$value`, return base64 + detected
-  content type (MCP responses are JSON; raw bytes must be base64-wrapped)
-- [ ] New tool: `fm_odata_upload_container` — `table`, `recordId`, `field`,
-  `base64Data`, `filename`, `contentType`
-- [ ] New tool: `fm_odata_download_container` — `table`, `recordId`, `field`;
-  returns `{ base64Data, filename?, contentType }`
-- [ ] New tool (or extend `get_record`): `fm_odata_get_field_value` for scalar
-  fields (text/number returned unwrapped)
-- [ ] Validate base64 input; warn about media-type inference (FileMaker infers
-  from first bytes — misidentification is possible)
-- [ ] Unit tests for base64 construction, binary path (mocked), error handling
-
----
-
-### 2. Enhanced Error Handling (v0.9.6)
+### 1. Enhanced Error Handling (v0.9.7)
 
 **Status**: 📋 Planned — partially delivered  
 **Priority**: High  
@@ -250,7 +230,7 @@ failures (v0.9.3). Remaining work:
 
 ---
 
-### 3. FileMaker `Prefer` Headers & Record IDs (v0.9.6 / v1.0.0)
+### 2. FileMaker `Prefer` Headers & Record IDs (v0.9.7 / v1.0.0)
 
 **Status**: 📋 Planned  
 **Priority**: Medium  
@@ -272,7 +252,7 @@ may close that gap:
 
 ---
 
-### 4. MCP Protocol Surface (v1.0.0)
+### 3. MCP Protocol Surface (v1.0.0)
 
 **Status**: 📋 Planned  
 **Priority**: Medium  
@@ -294,7 +274,7 @@ structured output. MCP 2025-spec additions would improve agent UX:
 
 ---
 
-### 5. Performance Optimization (v1.0.0)
+### 4. Performance Optimization (v1.0.0)
 
 **Status**: 📋 Planned — partially delivered  
 **Priority**: Medium  
@@ -312,7 +292,7 @@ detection cached (v0.5.1). Remaining work:
 
 ---
 
-### 6. Integration Testing with Live Servers
+### 5. Integration Testing with Live Servers
 
 **Status**: 📋 Planned  
 **Priority**: High  
@@ -334,7 +314,7 @@ tool-level, mocked transport). Remaining work needs a real server:
 
 ---
 
-### 7. Documentation & Examples
+### 6. Documentation & Examples
 
 **Status**: 📋 Planned  
 **Priority**: Medium  
@@ -393,7 +373,8 @@ tool-level, mocked transport). Remaining work needs a real server:
 | v0.9.3 | Released | TLS handshake decode_error fix on OpenSSL 3.5+ |
 | v0.9.4 | Released | Dependency security updates (audit clean), git history scrub |
 | v0.9.5 | Released | Fix `fm_odata_describe_table` returning no fields for every table |
-| v0.9.6 | Planned | Container upload/download, FM Prefer headers, error handling |
+| v0.9.6 | Released | Container upload/download, scalar field values, configurable HTTP body limit, 42 tools |
+| v0.9.7 | Planned | FM Prefer headers, structured error handling |
 | v1.0.0 | Future | MCP protocol surface (resources, annotations, structured output), perf |
 
 ---
@@ -403,9 +384,9 @@ tool-level, mocked transport). Remaining work needs a real server:
 Want to help implement these features? See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 **Priority Areas for Contributors**:
-1. Container field tools (upload + `/$value` download)
-2. Integration testing with live FileMaker Server
-3. Structured error handling and retry logic
+1. Integration testing with live FileMaker Server
+2. Structured error handling and retry logic
+3. FileMaker `Prefer` headers and record IDs
 4. MCP protocol surface (tool annotations, `outputSchema`, resources)
 5. Documentation and examples
 
@@ -420,4 +401,4 @@ Have suggestions for the roadmap?
 
 ---
 
-**Last Updated**: December 2026 (v0.9.5 released; v0.9.6+ planned)
+**Last Updated**: December 2026 (v0.9.6 released; v0.9.7+ planned)

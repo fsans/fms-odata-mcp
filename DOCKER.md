@@ -42,13 +42,20 @@ All environment variables from the main README are supported in Docker:
 |---------------|------------------------------------------------|-------------------------------------------------|
 | `FM_SERVER`   | FileMaker Server URL                           | `https://fms.example.com/fmi/odata/v4`          |
 | `FM_DATABASE` | Database name                                  | `Contacts`                                      |
-| `FM_USER`     | Username                                       | `admin`                                         |
-| `FM_PASSWORD` | Password                                       | `secret`                                        |
-| `FM_VERIFY_SSL`| SSL verification                               | `false`                                         |
-| `FM_ALLOW_SCHEMA_EDITS`| Enable schema (DDL) tools            | `false`                                         |
-| `MCP_TRANSPORT`| Transport type                                 | `http`                                          |
+| `FM_USER`     | Username for Basic auth                        | `admin`                                         |
+| `FM_PASSWORD` | Password for Basic auth                        | `secret`                                        |
+| `FM_AUTH_TYPE` | Authentication method (`basic` or `bearer`)   | `basic`                                         |
+| `FM_BEARER_TOKEN` | Bearer token when using Bearer auth         | `<token>`                                       |
+| `FM_VERIFY_SSL` | SSL verification                              | `false`                                         |
+| `FM_TLS_MAX_VERSION` | Maximum TLS version (`TLSv1.2` default) | `TLSv1.2`                                       |
+| `FM_BATCH_MAX_ITEMS` | Bulk operation record cap                 | `100`                                           |
+| `FM_MAX_RECORDS` | `query_all_records` safety cap                | `10000`                                         |
+| `FM_ALLOW_SCHEMA_EDITS` | Enable schema (DDL) tools            | `false`                                         |
+| `MCP_TRANSPORT` | Transport type                                | `http`                                          |
 | `MCP_PORT`    | Server port                                    | `3333`                                          |
 | `MCP_HOST`    | Bind address                                   | `0.0.0.0`                                       |
+| `MCP_AUTH_TOKEN` | Bearer token required on `/mcp`              | random 32-byte hex                              |
+| `MCP_MAX_BODY_SIZE` | JSON-RPC body limit (raise for large containers) | `50mb`                              |
 
 ### Persistent Storage
 
@@ -245,7 +252,7 @@ sudo chown -R 1001:1001 ~/.fms-odata-mcp
 
 For production use:
 
-1. **Use Docker secrets** for passwords
+1. **Use a secret manager or orchestrator-injected environment variables** for passwords — the application reads `FM_PASSWORD` directly and does not expand `*_FILE` paths
 
 2. **Enable HTTPS** with proper certificates
 
@@ -274,15 +281,14 @@ services:
       - FM_SERVER=${FM_SERVER}
       - FM_DATABASE=${FM_DATABASE}
       - FM_USER=${FM_USER}
-      - FM_PASSWORD_FILE=/run/secrets/fm_password
-    secrets:
-      - fm_password
+      - FM_PASSWORD=${FM_PASSWORD}
     volumes:
       - mcp-data:/home/mcp/.fms-odata-mcp
     healthcheck:
       test:
         - "CMD"
         - "node"
+        - "--input-type=commonjs"
         - "-e"
         - >-
           require('http').get('http://localhost:3333/health',
@@ -294,7 +300,4 @@ services:
 volumes:
   mcp-data:
 
-secrets:
-  fm_password:
-    file: ./secrets/fm_password.txt
 ```

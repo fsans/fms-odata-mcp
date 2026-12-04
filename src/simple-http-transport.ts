@@ -10,6 +10,13 @@ import fs from "fs";
 
 let httpServer: http.Server | https.Server | null = null;
 
+export const DEFAULT_MAX_BODY_SIZE = "50mb";
+
+export function getJsonBodyLimit(): string {
+  const raw = process.env.MCP_MAX_BODY_SIZE?.trim();
+  return raw && raw.length > 0 ? raw : DEFAULT_MAX_BODY_SIZE;
+}
+
 export interface HttpTransportConfig {
   port?: number;
   host?: string;
@@ -103,7 +110,7 @@ export async function setupSimpleHttpTransport(
   });
 
   // Body parser
-  app.use(express.json());
+  app.use(express.json({ limit: getJsonBodyLimit() }));
 
   // Authentication (optional — enabled when MCP_AUTH_TOKEN env var is set)
   const authMiddleware = createAuthMiddleware();
@@ -181,7 +188,7 @@ export async function setupSimpleHttpsTransport(
   });
 
   // Body parser
-  app.use(express.json());
+  app.use(express.json({ limit: getJsonBodyLimit() }));
 
   // Authentication (optional — enabled when MCP_AUTH_TOKEN env var is set)
   const authMiddleware = createAuthMiddleware();
