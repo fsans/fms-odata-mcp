@@ -118,6 +118,7 @@ MCP_HOST           Bind host (default: localhost)
 MCP_CERT_PATH      SSL cert path (https only)
 MCP_KEY_PATH       SSL key path (https only)
 MCP_AUTH_TOKEN     Bearer token for MCP transport auth (optional, Plan 006)
+MCP_MAX_BODY_SIZE  Max JSON body size for HTTP/HTTPS transport (default: 50mb)
 MCP_LOG_FILE       Enable file logging (true/false)
 DEBUG              Debug namespace (e.g. fms-odata-mcp:*)
 ```

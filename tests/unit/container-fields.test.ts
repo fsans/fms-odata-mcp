@@ -70,6 +70,7 @@ const {
 const { handleODataTool } = await import('../../src/tools/odata.js');
 const { handleToolCall } = await import('../../src/tools/index.js');
 const { connectionManager } = await import('../../src/connection.js');
+const { logger } = await import('../../src/logger.js');
 
 // 1x1 transparent PNG (67 bytes, padded canonical base64)
 const PNG_B64 =
@@ -188,6 +189,31 @@ describe('Container helpers', () => {
         'Invalid filename'
       );
       expect(() => formatContentDisposition('bad\n.png')).toThrow('Invalid filename');
+    });
+
+    test('encodes CJK filename with RFC 5987 and pure ASCII output', () => {
+      const header = formatContentDisposition('写真.png');
+      expect(header).toMatch(/^[ -~]+$/);
+      expect(header).toContain("filename*=UTF-8''%E5%86%99%E7%9C%9F.png");
+      expect(parseContentDispositionFilename(header)).toBe('写真.png');
+    });
+
+    test('encodes Latin-1 accented filename with RFC 5987 and round-trips', () => {
+      const header = formatContentDisposition('résumé.pdf');
+      expect(header).toMatch(/^[ -~]+$/);
+      expect(header).toContain("filename*=UTF-8''");
+      expect(parseContentDispositionFilename(header)).toBe('résumé.pdf');
+    });
+
+    test('encodes RFC 5987 special chars alongside non-ASCII and round-trips', () => {
+      const name = "factura (2026) '€'.pdf";
+      const header = formatContentDisposition(name);
+      expect(header).toMatch(/^[ -~]+$/);
+      expect(header).toContain('%27');
+      expect(header).toContain('%28');
+      expect(header).toContain('%29');
+      expect(header).toContain('%E2%82%AC');
+      expect(parseContentDispositionFilename(header)).toBe(name);
     });
   });
 
@@ -330,6 +356,34 @@ describe('ODataClient container methods', () => {
       ).rejects.toThrow('Invalid filename');
       expect(mockAxiosInstance.patch).not.toHaveBeenCalled();
     });
+
+    test('rejects whitespace-only field before calling patch', async () => {
+      await expect(
+        client.uploadContainerBase64(
+          'contacts',
+          '42',
+          '   ',
+          PNG_B64,
+          'photo.png',
+          'image/png'
+        )
+      ).rejects.toThrow('Invalid field name');
+      expect(mockAxiosInstance.patch).not.toHaveBeenCalled();
+    });
+
+    test('passes maxBodyLength and maxContentLength Infinity in patch config', async () => {
+      await client.uploadContainerBase64(
+        'contacts',
+        '42',
+        'Photo',
+        PNG_B64,
+        'photo.png',
+        'image/png'
+      );
+      const [, , config] = mockAxiosInstance.patch.mock.calls[0];
+      expect(config.maxBodyLength).toBe(Infinity);
+      expect(config.maxContentLength).toBe(Infinity);
+    });
   });
 
   describe('uploadContainerBinary', () => {
@@ -372,6 +426,20 @@ describe('ODataClient container methods', () => {
           'image/png'
         )
       ).rejects.toThrow('buffer is empty');
+      expect(mockAxiosInstance.patch).not.toHaveBeenCalled();
+    });
+
+    test('rejects whitespace-only field before any HTTP call', async () => {
+      await expect(
+        client.uploadContainerBinary(
+          'contacts',
+          '42',
+          '   ',
+          PNG_BYTES,
+          'photo.png',
+          'image/png'
+        )
+      ).rejects.toThrow('Invalid field name');
       expect(mockAxiosInstance.patch).not.toHaveBeenCalled();
     });
   });
@@ -461,6 +529,49 @@ describe('ODataClient container methods', () => {
         'OData Error [20404]: Record not found'
       );
     });
+
+    test('rejects whitespace-only field before any HTTP call', async () => {
+      await expect(
+        client.downloadContainer('contacts', '42', '   ')
+      ).rejects.toThrow('Invalid field name');
+      expect(mockAxiosInstance.get).not.toHaveBeenCalled();
+    });
+
+    test('handles HTTP 204 empty container', async () => {
+      mockAxiosInstance.get.mockResolvedValue({
+        status: 204,
+        data: undefined,
+        headers: {},
+      });
+
+      const res = await client.downloadContainer('contacts', '42', 'Photo');
+      expect(res).toEqual({
+        base64Data: '',
+        contentType: 'application/octet-stream',
+        sizeBytes: 0,
+      });
+    });
+
+    test('decodes Uint8Array OData error payloads via handleError', async () => {
+      const errorHandler =
+        mockAxiosInstance.interceptors.response.use.mock.calls[0][1];
+      const encoded = new TextEncoder().encode(
+        JSON.stringify({
+          error: { code: '20404', message: 'Record not found (Uint8Array)' },
+        })
+      );
+      const error = {
+        response: {
+          status: 404,
+          statusText: 'Not Found',
+          data: encoded,
+        },
+      };
+
+      await expect(errorHandler(error)).rejects.toThrow(
+        'OData Error [20404]: Record not found (Uint8Array)'
+      );
+    });
   });
 
   describe('getFieldValue', () => {
@@ -503,6 +614,40 @@ describe('ODataClient container methods', () => {
       expect(res.value).toBeNull();
       expect(res.contentType).toBe('image/png');
       expect(res.isBinaryContainer).toBe(true);
+    });
+
+    test.each([
+      'video/mp4',
+      'audio/mpeg',
+      'application/zip',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ])('flags %s as isBinaryContainer', async (mime) => {
+      mockAxiosInstance.get.mockResolvedValue({
+        status: 200,
+        data: Buffer.from([0x00, 0x01, 0x02]),
+        headers: { 'content-type': mime },
+      });
+      const res = await client.getFieldValue('contacts', '42', 'Attachment');
+      expect(res.value).toBeNull();
+      expect(res.contentType).toBe(mime);
+      expect(res.isBinaryContainer).toBe(true);
+    });
+
+    test.each([
+      'text/plain',
+      'text/csv',
+      'application/json',
+      'application/xml',
+    ])('keeps %s as non-binary text', async (mime) => {
+      mockAxiosInstance.get.mockResolvedValue({
+        status: 200,
+        data: Buffer.from('sample text'),
+        headers: { 'content-type': mime },
+      });
+      const res = await client.getFieldValue('contacts', '42', 'Notes');
+      expect(res.value).toBe('sample text');
+      expect(res.contentType).toBe(mime);
+      expect(res.isBinaryContainer).toBe(false);
     });
   });
 });
@@ -624,6 +769,34 @@ describe('Container tool routing & handlers', () => {
       expect(output.warning).toContain(
         "outside FileMaker OData's documented container types"
       );
+    });
+
+    test('accepts MIME parameters on contentType without false mismatch or unsupported warning', async () => {
+      const result = await handleODataTool('fm_odata_upload_container', {
+        ...uploadArgs,
+        contentType: 'image/png; charset=binary',
+      });
+      expect(result.isError).toBeUndefined();
+      const output = JSON.parse(result.content[0].text);
+      expect(output.ok).toBe(true);
+      expect(output.warning).toBeUndefined();
+    });
+
+    test('redacts base64Data in logger.debug output', async () => {
+      const debugSpy = jest.spyOn(logger, 'debug').mockImplementation(() => {});
+      try {
+        await handleODataTool('fm_odata_upload_container', uploadArgs);
+        const call = debugSpy.mock.calls.find(
+          ([msg]) => msg === 'Handling OData tool: fm_odata_upload_container'
+        );
+        expect(call).toBeDefined();
+        expect(call![1]).toMatchObject({
+          base64Data: `<base64:${PNG_B64.length} chars>`,
+        });
+        expect(JSON.stringify(call![1])).not.toContain(PNG_B64);
+      } finally {
+        debugSpy.mockRestore();
+      }
     });
   });
 

@@ -800,7 +800,11 @@ export async function handleODataTool(name: string, args: any): Promise<any> {
       };
     }
 
-    logger.debug(`Handling OData tool: ${name}`, args);
+    const logArgs =
+      args && typeof args.base64Data === "string"
+        ? { ...args, base64Data: `<base64:${args.base64Data.length} chars>` }
+        : args;
+    logger.debug(`Handling OData tool: ${name}`, logArgs);
 
     switch (name) {
       // Metadata Tools
@@ -1504,7 +1508,10 @@ async function handleUploadContainer(client: any, args: any) {
   }
 
   const warnings: string[] = [];
-  const normalizedType = String(args.contentType ?? "").trim().toLowerCase();
+  const normalizedType = String(args.contentType ?? "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
   if (!(SUPPORTED_CONTAINER_TYPES as readonly string[]).includes(normalizedType)) {
     warnings.push(
       `Content-Type '${args.contentType}' is outside FileMaker OData's documented container types ` +

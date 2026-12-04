@@ -245,8 +245,29 @@ export function formatContentDisposition(filename: string): string {
   if (/^[A-Za-z0-9._-]+$/.test(clean)) {
     return `inline; filename=${clean}`;
   }
-  const escaped = clean.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-  return `inline; filename="${escaped}"`;
+  if (/^[ -~]+$/.test(clean)) {
+    const escaped = clean.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    return `inline; filename="${escaped}"`;
+  }
+  const asciiFallback = clean
+    .replace(/[^\x20-\x7e]/g, "_")
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"');
+  const rfc5987 = encodeURIComponent(clean).replace(
+    /['()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+  return `inline; filename="${asciiFallback}"; filename*=UTF-8''${rfc5987}`;
+}
+
+function isTextualMediaType(contentType: string): boolean {
+  return (
+    contentType.startsWith("text/") ||
+    contentType === "application/json" ||
+    contentType === "application/xml" ||
+    contentType.endsWith("+json") ||
+    contentType.endsWith("+xml")
+  );
 }
 
 /**
@@ -348,7 +369,16 @@ export class ODataClient {
     this.axiosInstance.interceptors.response.use(
       (response) => response,
       (error) => {
-        logger.error("Response error:", error.response?.data || error.message);
+        const rawData = error.response?.data;
+        const logPayload =
+          Buffer.isBuffer(rawData) || rawData instanceof ArrayBuffer
+            ? Buffer.from(rawData as any).toString("utf-8").slice(0, 500)
+            : ArrayBuffer.isView(rawData)
+              ? Buffer.from(rawData.buffer, rawData.byteOffset, rawData.byteLength)
+                  .toString("utf-8")
+                  .slice(0, 500)
+              : rawData || error.message;
+        logger.error("Response error:", logPayload);
         return Promise.reject(this.handleError(error));
       }
     );
@@ -380,10 +410,18 @@ export class ODataClient {
       // error payloads arrive as Buffer/ArrayBuffer rather than parsed JSON.
       // Decode UTF-8 and attempt JSON.parse so OData error codes surface.
       let responseData = error.response.data;
-      if (Buffer.isBuffer(responseData) || responseData instanceof ArrayBuffer) {
+      if (
+        Buffer.isBuffer(responseData) ||
+        responseData instanceof ArrayBuffer ||
+        ArrayBuffer.isView(responseData)
+      ) {
         try {
-          const text = Buffer.from(responseData as any).toString("utf-8");
-          responseData = JSON.parse(text);
+          const buf = Buffer.isBuffer(responseData)
+            ? responseData
+            : ArrayBuffer.isView(responseData)
+              ? Buffer.from(responseData.buffer, responseData.byteOffset, responseData.byteLength)
+              : Buffer.from(responseData);
+          responseData = JSON.parse(buf.toString("utf-8"));
         } catch {
           // Leave responseData as-is; fall through to HTTP status error below
         }
@@ -429,7 +467,7 @@ export class ODataClient {
    * index is appended as `[n]` unless the field already ends with `]`.
    */
   private encodeFieldSegment(field: string, repetition?: number): string {
-    if (!field || field.includes("/")) {
+    if (!field || !field.trim() || field.includes("/")) {
       throw new Error(
         `Invalid field name "${field}": must be non-empty and must not contain '/'`
       );
@@ -826,7 +864,7 @@ export class ODataClient {
     filename: string,
     contentType: string
   ): Promise<ContainerUploadResult> {
-    if (!field) {
+    if (!field || !field.trim()) {
       throw new Error("Invalid field name: must be non-empty");
     }
     const safeFilename = sanitizeHeaderValue(filename, "filename");
@@ -842,7 +880,10 @@ export class ODataClient {
 
     const url = `${this.baseUrl}/${encodeURIComponent(table).replace(/%3A/gi, ":")}${this.entityKey(recordId)}`;
     logger.debug(`Uploading container (base64): ${url} field=${field} (${buffer.length} bytes)`);
-    await this.axiosInstance.patch(url, payload);
+    await this.axiosInstance.patch(url, payload, {
+      maxBodyLength: Infinity,
+      maxContentLength: Infinity,
+    });
 
     return { sizeBytes: buffer.length, detectedMime };
   }
@@ -909,7 +950,9 @@ export class ODataClient {
       maxContentLength: Infinity,
     });
 
-    const buf = Buffer.from(response.data ?? []);
+    const buf = Buffer.isBuffer(response.data)
+      ? response.data
+      : Buffer.from(response.data ?? []);
     const headerType = response.headers?.["content-type"];
     let contentType = headerType
       ? String(headerType).split(";")[0].trim().toLowerCase()
@@ -956,10 +999,7 @@ export class ODataClient {
     const contentType = headerType
       ? String(headerType).split(";")[0].trim().toLowerCase()
       : "text/plain";
-    const isBinaryContainer =
-      contentType.startsWith("image/") ||
-      contentType === "application/pdf" ||
-      contentType === "application/octet-stream";
+    const isBinaryContainer = !isTextualMediaType(contentType);
 
     if (response.status === 204) {
       return { value: null, contentType, isBinaryContainer: false };
