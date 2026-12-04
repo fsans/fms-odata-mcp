@@ -7,6 +7,47 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.9.6] - 2026-12-04
+
+### Added
+
+- **Container field upload and download tools** — three new tools bring the
+  tool count to **42** (36 standard + 6 optional schema editing):
+  - `fm_odata_upload_container` uploads GIF/PNG/JPEG/TIFF/PDF content into a
+    container field. `mode: "base64"` (default) PATCHes inline base64 with
+    FileMaker's `@com.filemaker.odata.Filename` /
+    `@com.filemaker.odata.ContentType` annotations; `mode: "binary"` decodes
+    the supplied base64 and sends a raw binary PATCH with explicit
+    `Content-Type` and `Content-Disposition` headers when magic-byte inference
+    is not sufficient.
+  - `fm_odata_download_container` reads container bytes via
+    `/{table}({id})/{field}/$value` and returns base64 plus content type, byte
+    size, and filename when FileMaker provides one. Repetition index is
+    supported for downloads.
+  - `fm_odata_get_field_value` reads a single scalar field unwrapped via
+    `/{field}/$value`, avoiding full-record fetches; binary container media is
+    rejected with a pointer to `fm_odata_download_container`.
+
+- **Container upload validation and filename handling** — base64 input accepts
+  raw or `data:...;base64,` payloads and is strictly validated; declared MIME
+  types are checked against FileMaker's documented container types; magic-byte
+  sniffing warns when it disagrees with the declared type; filenames are
+  emitted as RFC 6266/RFC 5987 `Content-Disposition` values and CR/LF/NUL
+  header injection is rejected.
+
+- **Configurable HTTP transport body limit** — `MCP_MAX_BODY_SIZE` controls
+  the JSON-RPC body parser limit for HTTP/HTTPS transport (default `50mb`),
+  allowing large base64 container uploads without the previous Express default
+  100kb limit.
+
+### Fixed
+
+- **Binary error response decoding** — OData errors returned by `/$value`
+  requests are decoded from ArrayBuffer/Buffer payloads so FileMaker error
+  codes surface instead of opaque transport errors.
+
+---
+
 ## [0.9.5] - 2026-12-01
 
 ### Fixed

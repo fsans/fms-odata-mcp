@@ -37,6 +37,7 @@ coverage/
 
 # Private / working docs (not for publication)
 private/
+plans/
 
 # SSL certificates and keys (never commit private keys)
 ssl/

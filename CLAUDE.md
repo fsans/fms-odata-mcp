@@ -64,10 +64,10 @@ FileMaker Server OData 4.01 API
 - `http` — binds on `MCP_PORT` (default 3333)
 - `https` — binds on `MCP_PORT` (default 3443); requires `MCP_CERT_PATH` / `MCP_KEY_PATH`
 
-**39 MCP tools** in four categories (33 standard + 6 optional schema editing when `FM_ALLOW_SCHEMA_EDITS=true`):
-- `src/tools/odata.ts` — 20 tools for OData operations (list tables, describe_table, query/get/create/update/delete
+**42 MCP tools** in four categories (36 standard + 6 optional schema editing when `FM_ALLOW_SCHEMA_EDITS=true`):
+- `src/tools/odata.ts` — 23 tools for OData operations (list tables, describe_table, query/get/create/update/delete
   records, query_all_records, metadata, count, service doc, aggregate, cast, build_filter, run_script, list_scripts,
-  bulk create/update/delete records). All
+  bulk create/update/delete records, upload_container, download_container, get_field_value). All
   connection-dependent tools accept an optional `connection` param for per-call session targeting without
   changing the active session.
 - `src/tools/connection.ts` — 8 tools: connect, connect_multi, set_connection, list_connections,
@@ -109,6 +109,7 @@ FM_AUTH_TYPE       Authentication method: "basic" (default) or "bearer"
 FM_BEARER_TOKEN    Bearer token (required when FM_AUTH_TYPE=bearer)
 FM_VERIFY_SSL      Verify SSL cert (default: true)
 FM_TIMEOUT         Request timeout ms (default: 30000)
+FM_TLS_MAX_VERSION Maximum TLS version (default TLSv1.2; set TLSv1.3 to opt in)
 FM_BATCH_MAX_ITEMS Max records per batch operation (default: 100)
 FM_MAX_RECORDS     Max records from query_all_records (default: 10000, hard cap 50000)
 FM_ALLOW_SCHEMA_EDITS  Enable schema (DDL) tools (default: false)
@@ -118,6 +119,7 @@ MCP_HOST           Bind host (default: localhost)
 MCP_CERT_PATH      SSL cert path (https only)
 MCP_KEY_PATH       SSL key path (https only)
 MCP_AUTH_TOKEN     Bearer token for MCP transport auth (optional, Plan 006)
+MCP_MAX_BODY_SIZE  Max JSON body size for HTTP/HTTPS transport (default: 50mb)
 MCP_LOG_FILE       Enable file logging (true/false)
 DEBUG              Debug namespace (e.g. fms-odata-mcp:*)
 ```

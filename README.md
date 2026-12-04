@@ -8,13 +8,15 @@ for AI assistants like Claude Desktop, Windsurf, Cursor, and Cline.
 
 ## Features
 
-- **39 MCP Tools** for FileMaker database operations (33 standard + 6 optional schema editing)
+- **42 MCP Tools** for FileMaker database operations (36 standard + 6 optional schema editing)
 - **Multi-File Support** - Connect to multiple databases simultaneously (`fm_odata_connect_multi`)
 - **Session Management** - List and target active sessions per call
   (`fm_odata_list_active_sessions`, per-call `connection` param)
 - **Schema Discovery** - Merged schema across all active sessions (`fm_odata_describe_sessions`)
 - **Database Discovery** - Explore tables, fields, and metadata
 - **CRUD Operations** - Create, read, update, and delete records
+- **Container Field Support** - Upload/download GIF, PNG, JPEG, TIFF, and PDF
+  container content; read single scalar field values via `/{field}/$value`
 - **Secure Connections** - SSL support for self-signed certificates
 - **Connection Management** - Save and reuse database connections
 - **OData 4.01 Standard** - Full query capabilities ($filter, $select, $orderby, $apply, etc.)
@@ -364,6 +366,7 @@ Create a new contact with name "John Doe" and email "john@example.com"
 | **Sessions**      | `fm_odata_list_active_sessions`, `fm_odata_describe_sessions` |
 | **Diagnostics**   | `fm_odata_get_server_version` |
 | **Config**        | `fm_odata_config_add_connection`, `fm_odata_config_remove_connection`, `fm_odata_config_list_connections`, `fm_odata_config_get_connection`, `fm_odata_config_set_default_connection` |
+| **Containers**    | `fm_odata_upload_container`, `fm_odata_download_container`, `fm_odata_get_field_value` |
 | **Schema (DDL)**  | `fm_odata_create_table`, `fm_odata_add_fields`, `fm_odata_delete_table`, `fm_odata_delete_field`, `fm_odata_create_index`, `fm_odata_delete_index` |
 
 > The **FM 2024/2025+** tools are connection-free expression builders. `fm_odata_cast` and
@@ -385,7 +388,7 @@ Create a new contact with name "John Doe" and email "john@example.com"
 
 ## Requirements
 
-- **Node.js** 18.0.0 or higher
+- **Node.js** 24.0.0 or higher
 - **FileMaker Server** with OData API enabled
 - **FileMaker Account** with appropriate access privileges
 
@@ -397,10 +400,15 @@ Create a new contact with name "John Doe" and email "john@example.com"
 |---------------|------------------------------------------------|----------|---------|
 | `FM_SERVER`   | FileMaker Server URL                           | Yes      | -       |
 | `FM_DATABASE` | Database name                                  | Yes      | -       |
-| `FM_USER`     | Username                                       | Yes      | -       |
-| `FM_PASSWORD` | Password                                       | Yes      | -       |
-| `FM_VERIFY_SSL`| Verify SSL certificates                        | No       | `true`  |
+| `FM_USER`     | Username for Basic auth                        | Basic auth | -     |
+| `FM_PASSWORD` | Password for Basic auth                        | Basic auth | -     |
+| `FM_AUTH_TYPE` | Authentication method: `basic` or `bearer`    | No       | `basic` |
+| `FM_BEARER_TOKEN` | Bearer token for OAuth/Claris ID auth     | Bearer auth | -   |
+| `FM_VERIFY_SSL` | Verify SSL certificates                       | No       | `true`  |
 | `FM_TIMEOUT`  | Request timeout (ms)                           | No       | `30000` |
+| `FM_TLS_MAX_VERSION` | Maximum TLS version; set `TLSv1.3` to opt in | No | `TLSv1.2` |
+| `FM_BATCH_MAX_ITEMS` | Max records per bulk create/update/delete call | No | `100` |
+| `FM_MAX_RECORDS` | Max records returned by `query_all_records` | No       | `10000` |
 | `FM_ALLOW_SCHEMA_EDITS` | Enable schema (DDL) tools             | No       | `false` |
 
 ### HTTP/HTTPS Transport
@@ -412,7 +420,8 @@ Create a new contact with name "John Doe" and email "john@example.com"
 | `MCP_HOST`      | Host to bind to                                | No       | `localhost`                       |
 | `MCP_CERT_PATH` | Path to SSL certificate (HTTPS only)           | No       | -                                 |
 | `MCP_KEY_PATH`  | Path to SSL private key (HTTPS only)           | No       | -                                 |
-| `MCP_AUTH_TOKEN`| Bearer token for `/mcp` auth (HTTP/HTTPS)      | No       | - (open endpoint, warning logged) |
+| `MCP_AUTH_TOKEN` | Bearer token for `/mcp` auth (HTTP/HTTPS)     | No       | - (open endpoint, warning logged) |
+| `MCP_MAX_BODY_SIZE` | Maximum JSON-RPC request body size        | No       | `50mb`                            |
 
 ## OData Query Syntax
 
@@ -494,6 +503,46 @@ Merged schema with field comments and AI annotations:
 
 On v25 and older servers these options are ignored safely — call
 `fm_odata_get_server_version` first to check `metadata_comments` support.
+
+## Container Fields
+
+FileMaker excludes container-field content from normal record responses, so
+container data must be read through the field's `/$value` endpoint. Three tools
+cover the container lifecycle:
+
+| Tool | Purpose |
+|------|---------|
+| `fm_odata_upload_container` | Upload GIF, PNG, JPEG, TIFF, or PDF content into a container field |
+| `fm_odata_download_container` | Download container bytes as base64, with content type, size, and filename when available |
+| `fm_odata_get_field_value` | Read one scalar field unwrapped via `/{field}/$value` without fetching the full record |
+
+`fm_odata_upload_container` accepts raw base64 or a `data:...;base64,...` URI.
+Its default `mode: "base64"` sends FileMaker's inline JSON annotations. If
+FileMaker's magic-byte media-type inference does not match the declared type,
+retry with `mode: "binary"` so the explicit `Content-Type` and
+`Content-Disposition` headers are sent with raw bytes.
+
+```text
+Upload a PDF:
+  fm_odata_upload_container with
+    table="Invoices", recordId="42", field="PDF_Container",
+    filename="invoice-42.pdf", contentType="application/pdf",
+    base64Data="<base64>", mode="binary"
+
+Download it:
+  fm_odata_download_container with
+    table="Invoices", recordId="42", field="PDF_Container"
+  → { base64Data, contentType, sizeBytes, filename? }
+
+Read one scalar field:
+  fm_odata_get_field_value with
+    table="Invoices", recordId="42", field="InvoiceNumber"
+```
+
+**Limitations:** FileMaker supports only GIF, PNG, JPEG, TIFF, and PDF for
+container uploads. Uploads target the first repetition — repetition indexes are
+supported only for downloads/scalar reads. Large base64 uploads over HTTP or
+HTTPS transport may require increasing `MCP_MAX_BODY_SIZE` (default `50mb`).
 
 ## Schema Editing (DDL)
 

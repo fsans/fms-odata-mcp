@@ -7,7 +7,7 @@ development environment and understand the project structure.
 
 ### Prerequisites
 
-- **Node.js** 18.0.0 or higher
+- **Node.js** 24.0.0 or higher
 - **npm** (comes with Node.js)
 - **Git**
 - **FileMaker Server** (for integration testing)
@@ -286,8 +286,8 @@ For more detailed information, see:
 
 ## Release Process
 
-1. Update version in `package.json`
-2. Update `CHANGELOG.md`
+1. Update version in `package.json` and `package-lock.json`
+2. Update `CHANGELOG.md`, `ROADMAP.md`, and any affected user documentation
 3. Run all tests: `npm test && npm run test:coverage`
 4. Build: `npm run build`
 5. Test package: `npm pack` and inspect contents
