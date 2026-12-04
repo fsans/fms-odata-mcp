@@ -300,6 +300,17 @@ describe('ODataParser', () => {
       });
     });
 
+    test('resolves EntityType via EntitySet when names differ (FileMaker "_" suffix)', () => {
+      const metadata = `<?xml version="1.0" encoding="utf-8"?><edmx:Edmx Version="4.01" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx"><edmx:DataServices><Schema Namespace="com.filemaker.odata.db_a" xmlns="http://docs.oasis-open.org/odata/ns/edm"><EntityType Name="table_a_"><Key><PropertyRef Name="id"/></Key><Property Name="name" Type="Edm.String"><Annotation Term="com.filemaker.odata.FieldID" String="FMFID:1" /></Property><Property Name="id" Type="Edm.Decimal" Nullable="false"><Annotation Term="com.filemaker.odata.FieldID" String="FMFID:2" /></Property></EntityType><EntityType Name="My.Table(v2)_"><Property Name="other" Type="Edm.String"/></EntityType><EntityContainer Name="db_a"><EntitySet Name="table_a" EntityType="com.filemaker.odata.db_a.table_a_"></EntitySet><EntitySet Name="My.Table(v2)" EntityType="com.filemaker.odata.db_a.My.Table(v2)_"></EntitySet></EntityContainer></Schema></edmx:DataServices></edmx:Edmx>`;
+
+      const fields = ODataParser.parseMetadataForFields(metadata, 'table_a');
+      expect(fields.map(f => f.name)).toEqual(['name', 'id']);
+      expect(fields[1].nullable).toBe(false);
+
+      const dotted = ODataParser.parseMetadataForFields(metadata, 'My.Table(v2)');
+      expect(dotted.map(f => f.name)).toEqual(['other']);
+    });
+
     test('should return empty array for non-existent table', () => {
       const metadata = `<?xml version="1.0" encoding="UTF-8"?>
 <edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx" Version="4.0">

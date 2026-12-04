@@ -7,6 +7,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.9.5] - 2026-12-01
+
+### Fixed
+
+- **`fm_odata_describe_table` returned "No fields found" for every table** —
+  FileMaker names each EntityType differently from its EntitySet (EntitySet
+  `contact` → EntityType `<namespace>.contact_`), but the parser looked up
+  `<EntityType Name="contact">`. Field parsing now resolves the EntityType
+  through the EntitySet's `EntityType` attribute (falling back to the table
+  name). This also fixes the per-table field lists in `fm_odata_describe_sessions`.
+
 ## [0.9.4] - 2026-11-24
 
 ### Security

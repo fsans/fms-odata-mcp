@@ -47,6 +47,9 @@
 - **v0.9.4** — Patch release: dependency security updates (`npm audit` clean;
   express 4.22.3, axios 1.20, MCP SDK 1.30+); git history scrubbed of a
   committed TLS private key and test credential (re-clone advised).
+- **v0.9.5** — Patch release: `fm_odata_describe_table` (and
+  `fm_odata_describe_sessions` field lists) no longer report "No fields found"
+  for every table — EntityType is now resolved through the EntitySet mapping.
 
 ---
 
@@ -171,7 +174,7 @@
 - **Test coverage expanded** — 378 tests across 18 suites (up from 251/8).
 - **39 tools total** (33 standard + 6 optional schema editing).
 
-### v0.9.1 – v0.9.4 — Patch releases
+### v0.9.1 – v0.9.5 — Patch releases
 
 - **v0.9.1** — Fixed duplicate server startup via `fms-odata-mcp` CLI binary (#16).
 - **v0.9.2** — Lazy resolution of saved named connections; cold-start fixes.
@@ -179,13 +182,15 @@
   underlying error details surfaced in connection failures.
 - **v0.9.4** — `npm audit` clean (0 vulnerabilities); git history scrubbed of a
   committed TLS private key (rotated) and test credential (redacted).
-- **Current state**: 394 tests across 18 suites.
+- **v0.9.5** — `fm_odata_describe_table` field lookup fixed for FileMaker's
+  EntitySet → EntityType (`table_`) naming.
+- **Current state**: 395 tests across 18 suites.
 
 ---
 
 ## 🔧 In Progress / Planned
 
-### 1. Container Field Support — Upload & Download (v0.9.5)
+### 1. Container Field Support — Upload & Download (v0.9.6)
 
 **Status**: ✅ Completed (feature/containers)  
 **Priority**: High  
@@ -227,7 +232,7 @@ upload/download applies to the HTTP transport path.
 
 ---
 
-### 2. Enhanced Error Handling (v0.9.5)
+### 2. Enhanced Error Handling (v0.9.6)
 
 **Status**: 📋 Planned — partially delivered  
 **Priority**: High  
@@ -245,7 +250,7 @@ failures (v0.9.3). Remaining work:
 
 ---
 
-### 3. FileMaker `Prefer` Headers & Record IDs (v0.9.5 / v1.0.0)
+### 3. FileMaker `Prefer` Headers & Record IDs (v0.9.6 / v1.0.0)
 
 **Status**: 📋 Planned  
 **Priority**: Medium  
@@ -387,7 +392,8 @@ tool-level, mocked transport). Remaining work needs a real server:
 | v0.9.2 | Released | Lazy saved-connection resolution, cold-start fixes |
 | v0.9.3 | Released | TLS handshake decode_error fix on OpenSSL 3.5+ |
 | v0.9.4 | Released | Dependency security updates (audit clean), git history scrub |
-| v0.9.5 | Planned | Container upload/download, FM Prefer headers, error handling |
+| v0.9.5 | Released | Fix `fm_odata_describe_table` returning no fields for every table |
+| v0.9.6 | Planned | Container upload/download, FM Prefer headers, error handling |
 | v1.0.0 | Future | MCP protocol surface (resources, annotations, structured output), perf |
 
 ---
@@ -414,4 +420,4 @@ Have suggestions for the roadmap?
 
 ---
 
-**Last Updated**: November 2026 (v0.9.4 released; v0.9.5+ planned)
+**Last Updated**: December 2026 (v0.9.5 released; v0.9.6+ planned)
