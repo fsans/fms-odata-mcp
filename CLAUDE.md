@@ -109,6 +109,7 @@ FM_AUTH_TYPE       Authentication method: "basic" (default) or "bearer"
 FM_BEARER_TOKEN    Bearer token (required when FM_AUTH_TYPE=bearer)
 FM_VERIFY_SSL      Verify SSL cert (default: true)
 FM_TIMEOUT         Request timeout ms (default: 30000)
+FM_TLS_MAX_VERSION Maximum TLS version (default TLSv1.2; set TLSv1.3 to opt in)
 FM_BATCH_MAX_ITEMS Max records per batch operation (default: 100)
 FM_MAX_RECORDS     Max records from query_all_records (default: 10000, hard cap 50000)
 FM_ALLOW_SCHEMA_EDITS  Enable schema (DDL) tools (default: false)
