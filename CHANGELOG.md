@@ -31,6 +31,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `Authorization`, `Proxy-Authorization`, and cookies as sensitive headers so
   they are not forwarded across redirect origins.
 
+### Credit
+
+Dmitry Sergeev (https://github.com/SergeevDmitry), found with mcp-scanner
+(https://github.com/devlab-group/mcp-scanner).
+
 ---
 
 ## [0.9.6] - 2026-12-04
