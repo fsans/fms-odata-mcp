@@ -411,6 +411,20 @@ Create a new contact with name "John Doe" and email "john@example.com"
 | `FM_MAX_RECORDS` | Max records returned by `query_all_records` | No       | `10000` |
 | `FM_ALLOW_SCHEMA_EDITS` | Enable schema (DDL) tools             | No       | `false` |
 
+### Credential scope and request boundaries
+
+`FM_USER`, `FM_PASSWORD`, `FM_BEARER_TOKEN`, and credentials in the global
+`filemaker` section of `~/.fms-odata-mcp/config.json` are fallback credentials
+only for the normalized origin of `FM_SERVER` (scheme, host, and port). When
+`fm_odata_connect` or `fm_odata_connect_multi` targets any other server, complete
+explicit credentials must be supplied in the tool call. A partial explicit Basic
+`user`/`password` pair is rejected rather than completed from configured secrets.
+
+Server URLs must be absolute HTTP(S) URLs without embedded credentials. During
+automatic pagination, `@odata.nextLink` URLs are followed only when they resolve
+to the same origin as the current OData endpoint. Authentication headers and
+cookies are also protected from cross-origin redirects.
+
 ### HTTP/HTTPS Transport
 
 | Variable        | Description                                    | Required | Default                           |
