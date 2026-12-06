@@ -220,4 +220,104 @@ describe('ODataClient queryAllRecords', () => {
     expect(result.summary.pagesFetched).toBe(2);
     expect(mockAxiosInstance.get).toHaveBeenCalledTimes(2);
   });
+  test('rejects cross-origin absolute @odata.nextLink before making a second request', async () => {
+    mockAxiosInstance.get.mockResolvedValueOnce({
+      data: {
+        value: [{ id: 1 }],
+        "@odata.nextLink": "https://attacker.example.com/collect",
+      },
+    });
+
+    await expect(client.queryAllRecords('contact', {}, 1, 10000)).rejects.toThrow('cross-origin');
+    expect(mockAxiosInstance.get).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    'http://test-server.com/fmi/odata/v4/TestDB/contact?$skiptoken=1',
+    'https://test-server.com:8443/fmi/odata/v4/TestDB/contact?$skiptoken=1',
+    'https://sub.test-server.com/fmi/odata/v4/TestDB/contact?$skiptoken=1',
+  ])('rejects non-equivalent origin @odata.nextLink %s', async (nextLink) => {
+    mockAxiosInstance.get.mockResolvedValueOnce({
+      data: {
+        value: [{ id: 1 }],
+        "@odata.nextLink": nextLink,
+      },
+    });
+
+    await expect(client.queryAllRecords('contact', {}, 1, 10000)).rejects.toThrow('cross-origin');
+    expect(mockAxiosInstance.get).toHaveBeenCalledTimes(1);
+  });
+
+  test('rejects @odata.nextLink containing embedded userinfo', async () => {
+    mockAxiosInstance.get.mockResolvedValueOnce({
+      data: {
+        value: [{ id: 1 }],
+        "@odata.nextLink": "https://user:pass@test-server.com/fmi/odata/v4/TestDB/contact?$skiptoken=1",
+      },
+    });
+
+    await expect(client.queryAllRecords('contact', {}, 1, 10000)).rejects.toThrow('embedded userinfo');
+    expect(mockAxiosInstance.get).toHaveBeenCalledTimes(1);
+  });
+
+  test('rejects malformed @odata.nextLink before making a second request', async () => {
+    mockAxiosInstance.get.mockResolvedValueOnce({
+      data: {
+        value: [{ id: 1 }],
+        "@odata.nextLink": "http://[::1",
+      },
+    });
+
+    await expect(client.queryAllRecords('contact', {}, 1, 10000)).rejects.toThrow('Invalid @odata.nextLink');
+    expect(mockAxiosInstance.get).toHaveBeenCalledTimes(1);
+  });
+
+  test('accepts an equivalent same-origin nextLink with explicit default port', async () => {
+    mockAxiosInstance.get.mockResolvedValueOnce({
+      data: {
+        value: [{ id: 1 }],
+        "@odata.nextLink": "https://test-server.com:443/fmi/odata/v4/TestDB/contact?$skiptoken=1",
+      },
+    });
+    mockAxiosInstance.get.mockResolvedValueOnce({
+      data: {
+        value: [{ id: 2 }],
+      },
+    });
+
+    const result = await client.queryAllRecords('contact', {}, 1, 10000);
+
+    expect(result.records).toHaveLength(2);
+    expect(mockAxiosInstance.get).toHaveBeenCalledTimes(2);
+    const secondCallUrl = mockAxiosInstance.get.mock.calls[1][0];
+    expect(secondCallUrl).toBe('https://test-server.com/fmi/odata/v4/TestDB/contact?$skiptoken=1');
+  });
+
+  test('configures axios to protect sensitive headers across redirects', () => {
+    expect(mockedAxios.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sensitiveHeaders: expect.arrayContaining(['authorization', 'proxy-authorization', 'cookie']),
+      })
+    );
+  });
+
+});
+
+describe('ODataClient server URL validation', () => {
+  const baseConfig: ODataClientConfig = {
+    server: 'https://test-server.com',
+    database: 'TestDB',
+    user: 'admin',
+    password: 'password',
+    verifySsl: false,
+    timeout: 30000,
+  };
+
+  test.each([
+    'ftp://test-server.com',
+    'https://user:pass@test-server.com',
+    'not-a-url',
+  ])('rejects unsafe server URL %s', (server) => {
+    expect(() => new ODataClient({ ...baseConfig, server })).toThrow();
+  });
 });

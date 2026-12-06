@@ -3,6 +3,7 @@ import https from "https";
 import crypto from "crypto";
 import { logger } from "./logger.js";
 import { FMServerVersion, parseServerVersion, isFeatureSupported } from "./fm-version.js";
+import { parseHttpUrl, resolveSameOriginHttpUrl } from "./url-security.js";
 
 export interface ODataClientConfig {
   server: string;
@@ -321,6 +322,8 @@ export class ODataClient {
   private _fieldIdMap?: Map<string, string>;
 
   constructor(config: ODataClientConfig) {
+    parseHttpUrl(config.server, "FileMaker server URL");
+
     this.config = config;
     // Check if server URL already includes the OData path
     if (config.server.endsWith('/fmi/odata/v4')) {
@@ -337,6 +340,7 @@ export class ODataClient {
         "Content-Type": "application/json",
         "Accept": "application/json",
       },
+      sensitiveHeaders: ["authorization", "proxy-authorization", "cookie"],
       // Configure SSL certificate verification
       // verifySsl defaults to true for production security
       // Set to false for self-signed certificates (development/local networks)
@@ -737,10 +741,11 @@ export class ODataClient {
 
     // Follow @odata.nextLink (Approach A) — server-driven paging
     while (nextLink && allRecords.length < effectiveMax) {
-      // Handle relative URLs by prepending the base server URL
-      const fullUrl = nextLink.startsWith("http")
-        ? nextLink
-        : `${this.config.server}${nextLink}`;
+      const fullUrl = resolveSameOriginHttpUrl(
+        nextLink,
+        this.baseUrl,
+        "@odata.nextLink"
+      );
 
       logger.debug(`queryAllRecords: following nextLink (page ${pagesFetched + 1})`);
       response = await this.axiosInstance.get<ODataResponse<T>>(fullUrl, {
