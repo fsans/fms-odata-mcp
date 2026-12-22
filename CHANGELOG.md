@@ -7,7 +7,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
-## [Unreleased]
+## [0.9.8] - 2026-12-22
+
+Read-only checks on a live FileMaker Server 26.1.1 passed for `$apply` count,
+chaining and grouping, and for flat and nested `$expand` with `$count=true`.
+Custom display names containing spaces were not checked live.
 
 ### Added
 

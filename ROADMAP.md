@@ -58,7 +58,7 @@
   configured server origin, complete explicit credentials required for other
   servers, same-origin server-driven pagination, and redirect credential
   protection.
-- **Unreleased** — FileMaker Server 26.1.1: point-release feature gates,
+- **v0.9.8** — FileMaker Server 26.1.1: point-release feature gates,
   `$apply` count and chaining support in `fm_odata_aggregate`.
 
 ---
@@ -230,11 +230,19 @@
 - **Redirect hardening** — authorization and cookie headers are marked as
   sensitive so Axios does not propagate them across redirect origins.
 
+### v0.9.8 — FileMaker Server 26.1.1
+
+- **Point-release feature gates** for the 26.1.1 OData capabilities and fixes.
+- **Aggregation** — `$apply` count and chaining on 26.1.1+, with client-side
+  fallback on older servers.
+- **Fixes** — literal `$`, `=` and `;` in `$apply` / `$expand`; FMFID mapping
+  after self-closing properties.
+
 ---
 
 ## 🔧 In Progress / Planned
 
-### 1. Enhanced Error Handling (v0.9.8)
+### 1. Enhanced Error Handling (v0.9.9)
 
 **Status**: 📋 Planned — partially delivered  
 **Priority**: High  
@@ -252,7 +260,7 @@ failures (v0.9.3). Remaining work:
 
 ---
 
-### 2. FileMaker `Prefer` Headers & Record IDs (v0.9.8 / v1.0.0)
+### 2. FileMaker `Prefer` Headers & Record IDs (v0.9.9 / v1.0.0)
 
 **Status**: 📋 Planned  
 **Priority**: Medium  
@@ -397,7 +405,8 @@ tool-level, mocked transport). Remaining work needs a real server:
 | v0.9.5 | Released | Fix `fm_odata_describe_table` returning no fields for every table |
 | v0.9.6 | Released | Container upload/download, scalar field values, configurable HTTP body limit, 42 tools |
 | v0.9.7 | Released | Credential/request-origin security hardening |
-| v0.9.8 | Planned | FM Prefer headers, structured error handling |
+| v0.9.8 | Released | FileMaker Server 26.1.1 OData support |
+| v0.9.9 | Planned | FM Prefer headers, structured error handling |
 | v1.0.0 | Future | MCP protocol surface (resources, annotations, structured output), perf |
 
 ---
@@ -424,4 +433,4 @@ Have suggestions for the roadmap?
 
 ---
 
-**Last Updated**: December 2026 (v0.9.7 released; v0.9.8+ planned)
+**Last Updated**: December 2026 (v0.9.8 released; v0.9.9+ planned)
