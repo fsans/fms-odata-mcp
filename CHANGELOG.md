@@ -7,6 +7,36 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **FileMaker Server 26.1.1 feature entries** — `fm_odata_get_server_version`
+  now reports the 26.1.1 capabilities and fixes, gated on the exact point release.
+
+### Changed
+
+- **`fm_odata_aggregate` gates on the exact release** — `method: "count"` and
+  `filter` run server-side only on 26.1.1+. Older servers compute the result
+  client-side and the notice says why. This includes filtered aggregates on
+  22.x to 26.0.x, which were previously sent to the server. An ungrouped count
+  uses the inline `$count` and is exact at any table size; other fallbacks are
+  capped at 10 000 records and report possible truncation.
+- **Early 26.0.x `$apply` failures** (errors -1002 and 8309) now fall back to
+  client-side computation.
+- Field and `groupBy` names containing spaces or non-ASCII characters are quoted
+  in `$apply`.
+- Tool descriptions cover nested `$expand`, `$count=true` inside `$expand`, and
+  custom display names.
+
+### Fixed
+
+- `$`, `=` and `;` are no longer percent-encoded inside `$apply` and `$expand`.
+- A self-closing `<Property/>` in `$metadata` no longer takes the FMFID of the
+  property that follows it.
+
+---
+
 ## [0.9.7] - 2026-12-06
 
 ### Security
@@ -30,6 +60,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Redirect credential protection** — Axios is configured to treat
   `Authorization`, `Proxy-Authorization`, and cookies as sensitive headers so
   they are not forwarded across redirect origins.
+
+- **Transitive dependency vulnerability cleanup** — `npm audit --omit=dev` now
+  reports 0 vulnerabilities (previously 1 critical in `cross-spawn@7.0.6`).
+  Updated transitive dependency `cross-spawn` to 7.1.2, fixing three Windows
+  command/argument injection vulnerabilities (GHSA-ghv9-86vm-4v8m,
+  GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). The fix was within the existing
+  `@modelcontextprotocol/sdk` dependency range (`^7.0.5`), requiring only a
+  `package-lock.json` update.
 
 ### Credit
 

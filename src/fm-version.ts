@@ -66,6 +66,99 @@ export const FM_FEATURE_MATRIX: Record<string, FeatureInfo> = {
     description: "Internal field IDs (FMFID) exposed in $metadata Property annotations (FileMaker 2026)",
     fallback: "Auto-quoting of non-ASCII identifiers in $filter",
   },
+
+  // FileMaker Server 26.1.1+ features. Each comment names the matching
+  // fms-odata-spec featureReleases key.
+  // applyCount
+  apply_count_aggregate: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "aggregate($count as Alias) in the $apply query option",
+    fallback: "Counts are computed client-side",
+  },
+  // applyTransformationChaining
+  apply_chained_transformations: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "Chained $apply transformations such as filter()/groupby() (documented maximum: three)",
+    fallback: "Filtered aggregations are computed client-side",
+  },
+  // nestedExpand
+  nested_expand: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "Nested $expand inside an $expand clause",
+    fallback: "Expand one level and query deeper relations separately",
+  },
+  // expandCount
+  expand_count: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "$count=true inside $expand, returned as <navigation>@count",
+    fallback: "Count related records with separate queries",
+  },
+  // fieldDisplayNames
+  custom_field_display_names: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "Custom field display names used as $metadata property names and response keys (no mapping back to original names)",
+    fallback: "Use the original field names",
+  },
+  // webhookDeleteAll
+  webhook_delete_all: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "POST /{database}/Webhook.DeleteAll deletes all webhooks of a database (not valid inside $batch)",
+    fallback: "Delete webhooks individually by ID",
+  },
+  // webhookClosedDatabaseAccess
+  webhook_closed_db_access: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "Webhook.GetAll and Webhook.DeleteAll work on a closed database with the webhook creator's credentials (error -1064 on mismatch)",
+    fallback: "Open the database on the host before calling webhook operations",
+  },
+  // webhookInvokeResetsFailedAttempts
+  webhook_invoke_clears_failures: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "A successful Webhook.Invoke(id) clears failedAttempts",
+    fallback: "The failure counter is not cleared by invoking the webhook",
+  },
+  // patchMaxPageSize
+  patch_maxpagesize: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "PATCH accepts Prefer: maxpagesize, which sizes the response only; it does not limit the number of records updated",
+    fallback: "Make $filter match only the records to be modified",
+  },
+  // groupbyCountAllGroups
+  apply_groupby_count_fixed: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "$apply=groupby with count enabled counts all groups",
+    fallback: "The count may reflect only the first group",
+  },
+  // crossJoinOrderBy
+  crossjoin_orderby_fixed: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "$orderby in $crossjoin requests no longer fails",
+    fallback: "Sort $crossjoin results client-side",
+  },
+  // postOmitsSummaryFields
+  post_summary_fields_excluded: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "POST responses no longer include summary field contents",
+    fallback: "Ignore summary fields in POST responses",
+  },
+  // postDecimalPrecision
+  post_decimal_precision_fixed: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "POST no longer rounds decimals to six significant digits",
+    fallback: "Verify decimal values after creating records",
+  },
+  // crossJoinApply
+  crossjoin_apply_fixed: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "$apply in $crossjoin requests is no longer silently ignored",
+    fallback: "Aggregate $crossjoin results client-side",
+  },
+  // concurrentSameTableQueryPerformance
+  concurrent_query_performance: {
+    minVersion: { major: 26, minor: 1, patch: 1, raw: "26.1.1" },
+    description: "Faster queries on a table used by a long-running OData call",
+    fallback: "Such queries may be slow",
+  },
 };
 
 // ---------------------------------------------------------------------------
