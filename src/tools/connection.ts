@@ -2,6 +2,7 @@ import { connectionManager } from "../connection.js";
 import { Connection } from "../config.js";
 import { logger } from "../logger.js";
 import { buildFeatureReport, featureWarning, isFeatureSupported } from "../fm-version.js";
+import { isSameHttpOrigin } from "../url-security.js";
 
 /**
  * Connection Tool Definitions
@@ -14,13 +15,15 @@ export const connectionTools = [
       "Supports Basic Auth (default, user+password) and Bearer token auth " +
       "(for FileMaker Cloud or OAuth/identity provider setups). " +
       "Note: FileMaker Data API tokens do NOT work with OData — use a Claris ID " +
-      "or OAuth Bearer token instead.",
+      "or OAuth Bearer token instead. Environment/configured credentials are reused " +
+      "only when server matches the configured FM_SERVER origin; other servers " +
+      "require complete explicit credentials.",
     inputSchema: {
       type: "object",
       properties: {
         server: {
           type: "string",
-          description: "FileMaker Server URL (e.g., 'http://192.168.0.24' or 'https://fms.example.com')",
+          description: "FileMaker Server absolute HTTP(S) URL without embedded credentials (e.g., 'http://192.168.0.24' or 'https://fms.example.com')",
         },
         database: {
           type: "string",
@@ -64,13 +67,15 @@ export const connectionTools = [
       "Supports both Basic auth (default) and Bearer token auth (authType=bearer). " +
       "Each session is registered under an alias and can be targeted individually " +
       "by OData tools via their optional 'connection' parameter. " +
-      "The entry marked primary (or the first successful one) becomes the active session.",
+      "The entry marked primary (or the first successful one) becomes the active session. " +
+      "Environment/configured credentials are reused only when server matches the " +
+      "configured FM_SERVER origin; other servers require complete explicit credentials.",
     inputSchema: {
       type: "object",
       properties: {
         server: {
           type: "string",
-          description: "Shared FileMaker Server URL (e.g., 'https://fms.example.com')",
+          description: "Shared FileMaker Server absolute HTTP(S) URL without embedded credentials (e.g., 'https://fms.example.com')",
         },
         user: {
           type: "string",
@@ -307,40 +312,54 @@ async function handleConnect(args: any) {
   const { getConfig } = await import("../config.js");
   const config = getConfig();
 
-  const authType = args.authType || config.filemaker.authType || "basic";
+  const canUseConfiguredCredentials = isSameHttpOrigin(
+    args.server,
+    config.filemaker.server
+  );
+  const configuredUser = canUseConfiguredCredentials ? config.filemaker.user : "";
+  const configuredPassword = canUseConfiguredCredentials ? config.filemaker.password : undefined;
+  const configuredBearerToken = canUseConfiguredCredentials ? config.filemaker.bearerToken : undefined;
+  const configuredAuthType = canUseConfiguredCredentials ? config.filemaker.authType : undefined;
+  const credentialRule =
+    "Configured credentials are only reused when server matches the configured FM_SERVER origin.";
+
+  const authType = args.authType || configuredAuthType || "basic";
 
   // Validate auth requirements
   if (authType === "bearer") {
-    if (!args.bearerToken && !config.filemaker.bearerToken) {
+    if (!args.bearerToken && !configuredBearerToken) {
       return {
-        content: [{ type: "text", text: "Error: bearerToken is required when authType=bearer." }],
+        content: [{ type: "text", text: `Error: bearerToken is required when authType=bearer. ${credentialRule}` }],
         isError: true,
       };
     }
   } else {
     // Basic auth — user/password required
-    if (!args.user && !config.filemaker.user) {
+    const hasExplicitUser = !!args.user;
+    const hasExplicitPassword = !!args.password;
+    if (hasExplicitUser !== hasExplicitPassword) {
       return {
-        content: [{ type: "text", text: "Error: user is required for Basic auth." }],
+        content: [{ type: "text", text: `Error: user and password must be provided together for Basic auth. ${credentialRule}` }],
         isError: true,
       };
     }
-    if (!args.password && !config.filemaker.password) {
+    if (!hasExplicitUser && (!configuredUser || !configuredPassword)) {
       return {
-        content: [{ type: "text", text: "Error: password is required for Basic auth." }],
+        content: [{ type: "text", text: `Error: user and password are required for Basic auth. ${credentialRule}` }],
         isError: true,
       };
     }
   }
 
+  const useConfiguredBasicCredentials = !args.user && !args.password;
   const connection: Connection = {
     server: args.server,
     database: args.database,
-    user: args.user || config.filemaker.user || "",
-    password: args.password || config.filemaker.password || "",
+    user: useConfiguredBasicCredentials ? configuredUser || "" : args.user,
+    password: useConfiguredBasicCredentials ? configuredPassword || "" : args.password,
     verifySsl: args.verifySsl !== undefined ? args.verifySsl : config.filemaker.verifySsl,
     authType: authType as "basic" | "bearer",
-    bearerToken: args.bearerToken || config.filemaker.bearerToken,
+    bearerToken: args.bearerToken || configuredBearerToken,
   };
 
   const { client, name: clientName } = connectionManager.createInlineClientNamed(
@@ -377,26 +396,37 @@ async function handleConnectMulti(args: any) {
     verifySsl,
   } = args;
 
-  const sharedAuthType = (args.authType || config.filemaker.authType || "basic") as "basic" | "bearer";
-  const sharedBearerToken = args.bearerToken || config.filemaker.bearerToken;
+  const canUseConfiguredCredentials = isSameHttpOrigin(
+    server,
+    config.filemaker.server
+  );
+  const configuredUser = canUseConfiguredCredentials ? config.filemaker.user : "";
+  const configuredPassword = canUseConfiguredCredentials ? config.filemaker.password : undefined;
+  const configuredBearerToken = canUseConfiguredCredentials ? config.filemaker.bearerToken : undefined;
+  const configuredAuthType = canUseConfiguredCredentials ? config.filemaker.authType : undefined;
+  const credentialRule =
+    "Configured credentials are only reused when server matches the configured FM_SERVER origin.";
 
-  // Validate shared auth requirements
-  if (sharedAuthType === "bearer" && !sharedBearerToken) {
-    return {
-      content: [{ type: "text", text: "Error: bearerToken is required when authType=bearer." }],
-      isError: true,
-    };
-  }
-  if (sharedAuthType === "basic" && !sharedUser && !config.filemaker.user) {
-    return {
-      content: [{ type: "text", text: "Error: user is required for Basic auth." }],
-      isError: true,
-    };
-  }
+  const sharedAuthType = (args.authType || configuredAuthType || "basic") as "basic" | "bearer";
+  const sharedBearerToken = args.bearerToken || configuredBearerToken;
 
   const resolvedVerifySsl =
     verifySsl !== undefined ? verifySsl : config.filemaker.verifySsl;
   const timeout = config.filemaker.timeout;
+
+  const resolveEntryCredentials = (entry: any) => {
+    const hasExplicitBasicCredential = !!(entry.user || entry.password || sharedUser || sharedPassword);
+    return {
+      authType: (entry.authType || sharedAuthType) as "basic" | "bearer",
+      bearerToken: entry.bearerToken || sharedBearerToken,
+      user: hasExplicitBasicCredential
+        ? entry.user || sharedUser || ""
+        : configuredUser || "",
+      password: hasExplicitBasicCredential
+        ? entry.password || sharedPassword || ""
+        : configuredPassword || "",
+    };
+  };
 
   // Detect duplicate aliases before connecting — two entries with the same
   // alias would silently overwrite each other in the session cache.
@@ -424,31 +454,53 @@ async function handleConnectMulti(args: any) {
     };
   }
 
+  // Validate effective credentials before connecting
+  const credentialErrors: string[] = [];
+  for (const entry of databases as any[]) {
+    const alias = (entry.alias || entry.database).trim();
+    const credentials = resolveEntryCredentials(entry);
+    if (credentials.authType === "bearer") {
+      if (!credentials.bearerToken) {
+        credentialErrors.push(`${alias}: bearerToken is required when authType=bearer`);
+      }
+    } else {
+      const missing: string[] = [];
+      if (!credentials.user) missing.push("user");
+      if (!credentials.password) missing.push("password");
+      if (missing.length > 0) {
+        credentialErrors.push(`${alias}: ${missing.join(" and ")} required for Basic auth`);
+      }
+    }
+  }
+  if (credentialErrors.length > 0) {
+    return {
+      content: [
+        {
+          type: "text",
+          text:
+            `Error: incomplete credentials.\n` +
+            credentialErrors.map((e) => `  - ${e}`).join("\n") +
+            `\n${credentialRule}`,
+        },
+      ],
+      isError: true,
+    };
+  }
+
   // Connect all databases in parallel
   const results = await Promise.all(
     (databases as any[]).map(async (entry) => {
       const alias: string = (entry.alias || entry.database).trim();
-      const entryAuthType = (entry.authType || sharedAuthType) as "basic" | "bearer";
-      const entryBearerToken = entry.bearerToken || sharedBearerToken;
-      const entryUser = entry.user || sharedUser || config.filemaker.user || "";
-      const entryPassword = entry.password || sharedPassword || config.filemaker.password || "";
-
-      // Per-entry auth validation
-      if (entryAuthType === "bearer" && !entryBearerToken) {
-        return { alias, database: entry.database, ok: false, error: "bearerToken required for bearer auth", primary: !!entry.primary };
-      }
-      if (entryAuthType === "basic" && !entryUser) {
-        return { alias, database: entry.database, ok: false, error: "user required for basic auth", primary: !!entry.primary };
-      }
+      const entryCredentials = resolveEntryCredentials(entry);
 
       const connection: Connection = {
         server,
         database: entry.database,
-        user: entryUser,
-        password: entryPassword,
+        user: entryCredentials.user,
+        password: entryCredentials.password,
         verifySsl: resolvedVerifySsl,
-        authType: entryAuthType,
-        bearerToken: entryBearerToken,
+        authType: entryCredentials.authType,
+        bearerToken: entryCredentials.bearerToken,
       };
 
       const { client, name: clientName } = connectionManager.createInlineClientNamed(

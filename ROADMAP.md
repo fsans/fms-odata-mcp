@@ -54,6 +54,10 @@
   scalar `$value` field reads, strict upload validation, RFC 5987 filenames,
   and configurable HTTP body size. 42 tools total (36 standard + 6 optional
   schema editing).
+- **v0.9.7** — Security patch: configured-credential fallback scoped to the
+  configured server origin, complete explicit credentials required for other
+  servers, same-origin server-driven pagination, and redirect credential
+  protection.
 
 ---
 
@@ -208,11 +212,27 @@
 - **Current state**: 473 tests across 20 suites; 42 tools total (36 standard
   + 6 optional schema editing).
 
+### v0.9.7 — Credential & Request-Origin Security
+
+- **Configured credential scoping** — `FM_USER` / `FM_PASSWORD` /
+  `FM_BEARER_TOKEN` and global config-file credentials are reused only when the
+  requested server origin exactly matches the configured `FM_SERVER` origin.
+- **Complete explicit credentials for other servers** — foreign-server
+  connections require caller-supplied credentials; partial Basic pairs are not
+  completed from configured secrets.
+- **URL validation** — credential-bearing server URLs must be absolute HTTP(S)
+  URLs without embedded userinfo.
+- **Pagination trust boundary** — `@odata.nextLink` must resolve to the same
+  origin as the active OData endpoint; malformed, cross-origin, non-HTTP(S),
+  and userinfo-bearing links are rejected before being requested.
+- **Redirect hardening** — authorization and cookie headers are marked as
+  sensitive so Axios does not propagate them across redirect origins.
+
 ---
 
 ## 🔧 In Progress / Planned
 
-### 1. Enhanced Error Handling (v0.9.7)
+### 1. Enhanced Error Handling (v0.9.8)
 
 **Status**: 📋 Planned — partially delivered  
 **Priority**: High  
@@ -230,7 +250,7 @@ failures (v0.9.3). Remaining work:
 
 ---
 
-### 2. FileMaker `Prefer` Headers & Record IDs (v0.9.7 / v1.0.0)
+### 2. FileMaker `Prefer` Headers & Record IDs (v0.9.8 / v1.0.0)
 
 **Status**: 📋 Planned  
 **Priority**: Medium  
@@ -374,7 +394,8 @@ tool-level, mocked transport). Remaining work needs a real server:
 | v0.9.4 | Released | Dependency security updates (audit clean), git history scrub |
 | v0.9.5 | Released | Fix `fm_odata_describe_table` returning no fields for every table |
 | v0.9.6 | Released | Container upload/download, scalar field values, configurable HTTP body limit, 42 tools |
-| v0.9.7 | Planned | FM Prefer headers, structured error handling |
+| v0.9.7 | Released | Credential/request-origin security hardening |
+| v0.9.8 | Planned | FM Prefer headers, structured error handling |
 | v1.0.0 | Future | MCP protocol surface (resources, annotations, structured output), perf |
 
 ---
@@ -401,4 +422,4 @@ Have suggestions for the roadmap?
 
 ---
 
-**Last Updated**: December 2026 (v0.9.6 released; v0.9.7+ planned)
+**Last Updated**: December 2026 (v0.9.7 released; v0.9.8+ planned)

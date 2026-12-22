@@ -7,6 +7,45 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.9.7] - 2026-12-06
+
+### Security
+
+- **Configured credentials are scoped to the configured server origin** —
+  `fm_odata_connect` and `fm_odata_connect_multi` may reuse `FM_USER`,
+  `FM_PASSWORD`, `FM_BEARER_TOKEN`, or global config-file credentials only when
+  the requested `server` has the same normalized scheme, host, and port as
+  `FM_SERVER`. Other servers require complete explicit credentials. Partial
+  explicit Basic credentials are never completed from configured secrets.
+
+- **Credential-bearing URL validation** — server URLs must be absolute HTTP(S)
+  URLs without embedded username/password userinfo. Validation happens before
+  any connection test or network request.
+
+- **Same-origin server-driven pagination** — `@odata.nextLink` values are
+  resolved against the current OData base URL and followed only when the
+  resolved URL remains on the same origin. Malformed, non-HTTP(S),
+  userinfo-bearing, and cross-origin links are rejected before a second request.
+
+- **Redirect credential protection** — Axios is configured to treat
+  `Authorization`, `Proxy-Authorization`, and cookies as sensitive headers so
+  they are not forwarded across redirect origins.
+
+- **Transitive dependency vulnerability cleanup** — `npm audit --omit=dev` now
+  reports 0 vulnerabilities (previously 1 critical in `cross-spawn@7.0.6`).
+  Updated transitive dependency `cross-spawn` to 7.1.2, fixing three Windows
+  command/argument injection vulnerabilities (GHSA-ghv9-86vm-4v8m,
+  GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). The fix was within the existing
+  `@modelcontextprotocol/sdk` dependency range (`^7.0.5`), requiring only a
+  `package-lock.json` update.
+
+### Credit
+
+Dmitry Sergeev (https://github.com/SergeevDmitry), found with mcp-scanner
+(https://github.com/devlab-group/mcp-scanner).
+
+---
+
 ## [0.9.6] - 2026-12-04
 
 ### Added
