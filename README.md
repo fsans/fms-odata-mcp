@@ -371,7 +371,8 @@ Create a new contact with name "John Doe" and email "john@example.com"
 
 > The **FM 2024/2025+** tools are connection-free expression builders. `fm_odata_cast` and
 > `fm_odata_build_filter` require FileMaker Server v21.1+ (FileMaker 2024); `fm_odata_aggregate`
-> requires FileMaker Server v22.0.1+ (FileMaker 2025).
+> requires FileMaker Server v22.0.1+ (FileMaker 2025), and needs 26.1.1+ for `method: "count"`
+> or a `filter`.
 >
 > All connection-dependent OData tools (including the 6 schema DDL tools when enabled) accept
 > an optional `connection` parameter to target a specific session without changing the active
@@ -379,9 +380,10 @@ Create a new contact with name "John Doe" and email "john@example.com"
 >
 > `fm_odata_get_server_version` detects the connected FileMaker Server version from `$metadata`
 > (cached per session) and returns a feature-compatibility report covering `basic_odata`,
-> `cast`, `build_filter`, `aggregate`, and `metadata_comments` (v26+). On servers that do not
-> support server-side `$apply`, `fm_odata_aggregate` automatically falls back to client-side
-> computation (capped at 10 000 records) with a `[Compatibility]` advisory.
+> `cast`, `build_filter`, `aggregate`, `metadata_comments` (v26+), and the 26.1.1 point-release
+> features. When the server cannot run an `$apply` request, `fm_odata_aggregate` computes it
+> client-side with a `[Compatibility]` advisory. An ungrouped count is exact; other results are
+> computed from at most 10 000 records.
 >
 > The **Schema (DDL)** tools are hidden by default. Set `FM_ALLOW_SCHEMA_EDITS=true` to
 > register them. See [Schema Editing](#schema-editing-ddl) below.
@@ -499,6 +501,18 @@ Reusable filter with named placeholders:
   params={"@title":"Wizard of Oz","@minAge":18}
   → filter: "Title eq 'Wizard of Oz' and Age gt 18"
 ```
+
+### FileMaker Server 26.1.1
+
+These require 26.1.1 or later; 26.0.x does not support them.
+
+- `$count` in `$apply`, and chained transformations (documented maximum: three).
+- Nested `$expand`, and `$count=true` inside `$expand` (returned as `<navigation>@count`).
+- Custom field display names. They become the `$metadata` property names and response keys,
+  with no mapping back to the original names; FMFID remains the stable identifier. Double-quote
+  names containing spaces in expressions (`"Product ID" eq 5`).
+- PATCH accepts `Prefer: maxpagesize`, but live testing recorded in `fms-odata-spec` found that
+  it limits only the response: **all matching records are still updated**.
 
 ### FileMaker 2026 Metadata Comments
 

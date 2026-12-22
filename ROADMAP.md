@@ -58,6 +58,8 @@
   configured server origin, complete explicit credentials required for other
   servers, same-origin server-driven pagination, and redirect credential
   protection.
+- **Unreleased** — FileMaker Server 26.1.1: point-release feature gates,
+  `$apply` count and chaining support in `fm_odata_aggregate`.
 
 ---
 

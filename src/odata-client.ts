@@ -506,6 +506,14 @@ export class ODataClient {
   }
 
   /**
+   * Encode `$apply` and `$expand` values, which embed OData syntax: FileMaker
+   * needs `$`, `=` and `;` literal there (`$count`, `($count=true;$expand=X)`).
+   */
+  private encodeExpression(v: string): string {
+    return this.odataEncode(v).replace(/%24/g, "$").replace(/%3D/g, "=").replace(/%3B/g, ";");
+  }
+
+  /**
    * Normalize identifiers in an OData $filter expression.
    *
    * The OData 4.01 specification requires that property names containing
@@ -612,13 +620,13 @@ export class ODataClient {
       const parts: string[] = [];
       const add = (k: string, v: string) => parts.push(`${k}=${this.odataEncode(v)}`);
 
-      if (options.apply) add("$apply", options.apply);
+      if (options.apply) parts.push(`$apply=${this.encodeExpression(options.apply)}`);
       if (options.filter) add("$filter", this.normalizeFilter(options.filter));
       if (options.select) add("$select", options.select);
       if (options.orderby) add("$orderby", options.orderby);
       if (options.top !== undefined) parts.push(`$top=${options.top}`);
       if (options.skip !== undefined) parts.push(`$skip=${options.skip}`);
-      if (options.expand) add("$expand", options.expand);
+      if (options.expand) parts.push(`$expand=${this.encodeExpression(options.expand)}`);
       if (options.count) parts.push(`$count=true`);
 
       if (parts.length) {
@@ -1478,13 +1486,18 @@ export class ODataClient {
 
     const map = new Map<string, string>();
     const ambiguous = new Set<string>();
-    // Match block-style <Property> elements that contain a FieldID annotation
+    // Match each <Property> element on its own, so that a self-closing one
+    // cannot take the FieldID annotation of the property that follows it.
     const propertyRegex =
-      /<Property\s+Name="([^"]+)"\s+Type="[^"]+"[^>]*>[\s\S]*?<Annotation\s+Term="com\.filemaker\.odata\.FieldID"[^>]*String="FMFID:([^"]+)"\s*\/>?[\s\S]*?<\/Property>/g;
+      /<Property\s+Name="([^"]+)"\s+Type="[^"]+"[^>]*?(?:\/>|>([\s\S]*?)<\/Property>)/g;
     let match;
     while ((match = propertyRegex.exec(this._cachedMetadata)) !== null) {
       const fieldName = match[1];
-      const fmfid = `FMFID:${match[2]}`;
+      const fieldId = match[2]?.match(
+        /<Annotation\s+Term="com\.filemaker\.odata\.FieldID"[^>]*String="FMFID:([^"]+)"/
+      )?.[1];
+      if (!fieldId) continue;
+      const fmfid = `FMFID:${fieldId}`;
       const existing = map.get(fieldName);
       if (existing !== undefined && existing !== fmfid) {
         // Same field name in multiple EntityTypes with different FMFIDs —

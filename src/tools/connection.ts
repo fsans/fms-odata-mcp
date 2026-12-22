@@ -217,7 +217,8 @@ export const connectionTools = [
       "Detect the FileMaker Server version and feature capabilities for the active (or named) session. " +
       "Reads the OData $metadata document and returns the version number plus a compatibility report " +
       "showing which advanced features are supported: aggregate (v22.0.1+), cast (v21.1+), " +
-      "build_filter (v21.1+), and metadata_comments (v26+). " +
+      "build_filter (v21.1+), metadata_comments (v26+), and point-release features such as " +
+      "$count and chaining in $apply or nested/counted $expand (v26.1.1+). " +
       "The result is cached for the session lifetime — subsequent calls are instant. " +
       "ALWAYS call this first after connecting to understand what the server can do before using " +
       "version-gated tools such as fm_odata_aggregate, fm_odata_cast, fm_odata_build_filter, " +

@@ -76,6 +76,8 @@ export const odataTools = [
       "permissions (Read vs Read/Write), and comments/AI annotations. " +
       "Requires FileMaker Server 2026 (v26+) for enriched details; on older servers " +
       "only name, type, and nullable are returned. " +
+      "On 26.1.1+, custom display names appear as the field names; the original names are not " +
+      "available from metadata, so FMFID is the stable identifier. " +
       "Call fm_odata_get_server_version first to know what detail level to expect.",
     inputSchema: {
       type: "object",
@@ -165,7 +167,7 @@ export const odataTools = [
         },
         expand: {
           type: "string",
-          description: "Related records to expand (navigation properties)",
+          description: "Related records to expand (navigation properties). Nested $expand and $count=true inside $expand require FileMaker Server 26.1.1+.",
         },
         count: {
           type: "boolean",
@@ -196,7 +198,7 @@ export const odataTools = [
         },
         expand: {
           type: "string",
-          description: "Related records to expand",
+          description: "Related records to expand. Nested $expand and $count=true inside $expand require FileMaker Server 26.1.1+.",
         },
         ...connectionParam,
       },
@@ -362,8 +364,8 @@ export const odataTools = [
       "Aggregate records server-side using OData $apply (requires FileMaker Server v22.0.1 / FileMaker 2025 or later). " +
       "Groups records by one or more fields and computes sum, average, min, max, or count. " +
       "Returns only the summary rows — no need to fetch all records and compute client-side. " +
-      "Call fm_odata_get_server_version first to verify your server supports this feature; " +
-      "on older servers the tool falls back to client-side computation. " +
+      "Using method 'count' or a filter requires FileMaker Server 26.1.1 or later. " +
+      "When the server cannot run the request, the tool computes the result client-side and says so. " +
       "Example: sum of invoice amounts grouped by customer, or count of open cases per user.",
     inputSchema: {
       type: "object",
@@ -504,7 +506,7 @@ export const odataTools = [
         },
         expand: {
           type: "string",
-          description: "Related records to expand",
+          description: "Related records to expand. Nested $expand and $count=true inside $expand require FileMaker Server 26.1.1+.",
         },
         pageSize: {
           type: "number",
@@ -1234,15 +1236,22 @@ async function handleAggregate(client: any, args: any) {
     };
   }
 
-  // Version check — fall back to client-side computation when $apply unsupported
+  // Version check — fall back to client-side computation when the server lacks
+  // any $apply capability the expression needs
   const version = await client.getServerVersion();
-  const supported = isFeatureSupported(version, "aggregate");
-  const warning = featureWarning(version, "aggregate");
+  const versionStr = version ? `FM Server ${version.raw}` : "FM Server (unknown version)";
+  const required = [
+    "aggregate",
+    ...(method === "count" ? ["apply_count_aggregate"] : []),
+    ...(filter ? ["apply_chained_transformations"] : []),
+  ];
+  const missing = required.filter((feature) => !isFeatureSupported(version, feature));
+  let reason = missing.map((feature) => featureWarning(version, feature)).join(" ");
 
-  if (supported) {
+  if (missing.length === 0) {
     // Normalize the filter so non-ASCII identifiers are quoted (or resolved
     // to FMFID on v26+) before being embedded in the $apply expression.
-    // buildUrl only odataEncode-s the whole string; it does not run
+    // buildUrl only encodes the whole string; it does not run
     // normalizeFilter on the filter portion inside $apply.
     const normalizedFilter = filter ? client.normalizeFilter(filter) : undefined;
     const applyExpression = ODataParser.buildApplyExpression(
@@ -1251,10 +1260,42 @@ async function handleAggregate(client: any, args: any) {
       normalizedFilter
     );
     logger.debug(`Aggregating ${table} with $apply=${applyExpression}`);
-    const response = await client.aggregateRecords(table, applyExpression);
-    return {
-      content: [{ type: "text", text: ODataParser.formatResponse(response) }],
-    };
+    try {
+      const response = await client.aggregateRecords(table, applyExpression);
+      return {
+        content: [{ type: "text", text: ODataParser.formatResponse(response) }],
+      };
+    } catch (error: any) {
+      // Early 26.0.x servers fail to parse some $apply expressions
+      const code = /OData Error \[(-1002|8309)\]/.exec(error?.message)?.[1];
+      if (!code || version.major !== 26 || isFeatureSupported(version, "apply_count_aggregate")) {
+        throw error;
+      }
+      reason = `The server rejected $apply with error ${code}, a known issue before 26.1.1.`;
+    }
+  }
+
+  const clientSideResponse = (value: Record<string, any>[], detail: string) => ({
+    content: [
+      {
+        type: "text",
+        text:
+          `[Compatibility] ${versionStr} cannot run this $apply request. ${detail} ${reason}\n\n` +
+          JSON.stringify({ "@odata.context": `client-side`, value }, null, 2),
+      },
+    ],
+  });
+
+  // An ungrouped count is exact at any table size through the inline $count
+  if (method === "count" && !groupBy?.length) {
+    const response = await client.queryRecords(table, { filter, count: true, top: 1 });
+    const total = response["@odata.count"] ?? response["@count"];
+    if (total !== undefined) {
+      return clientSideResponse(
+        [{ [alias]: Number(total) }],
+        "Result taken from the server's inline $count."
+      );
+    }
   }
 
   // Client-side fallback: fetch up to 10 000 records and compute locally
@@ -1266,22 +1307,23 @@ async function handleAggregate(client: any, args: any) {
   });
   const records: Record<string, any>[] = fetchResponse.value ?? [];
   const recordCount = records.length;
+  const truncated = recordCount >= CAP || !!fetchResponse["@odata.nextLink"];
 
-  const result = computeClientSideAggregate(records, method, field, alias, groupBy);
-  const versionStr = version ? `FM Server ${version.raw}` : "FM Server (unknown version)";
-  const notice =
-    `[Compatibility] ${versionStr} does not support $apply. ` +
+  // Record keys carry no identifier quotes
+  const unquote = (name: string) => name.replace(/^"(.*)"$/, "$1");
+  const result = computeClientSideAggregate(
+    records,
+    method,
+    field && unquote(field),
+    alias,
+    groupBy?.map(unquote)
+  );
+
+  return clientSideResponse(
+    result,
     `Result computed client-side from ${recordCount} record${recordCount !== 1 ? "s" : ""} (cap: ${CAP}).` +
-    (warning ? ` ${warning}` : "");
-
-  return {
-    content: [
-      {
-        type: "text",
-        text: `${notice}\n\n${JSON.stringify({ "@odata.context": `client-side`, value: result }, null, 2)}`,
-      },
-    ],
-  };
+      (truncated ? " More records may exist, so the result may be incomplete." : "")
+  );
 }
 
 // ---------------------------------------------------------------------------

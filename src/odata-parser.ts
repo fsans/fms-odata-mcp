@@ -389,13 +389,17 @@ export class ODataParser {
     groupBy?: string[],
     filter?: string
   ): string {
+    // Names containing spaces or non-ASCII characters must be double-quoted
+    const quote = (name: string) =>
+      !name.startsWith('"') && /\s|[^\x00-\x7F]/.test(name) ? `"${name}"` : name;
+
     // Build aggregate clause
     let aggregateClause = "";
     if (aggregation) {
       if (aggregation.method === "count") {
         aggregateClause = `aggregate($count as ${aggregation.alias})`;
       } else {
-        const field = aggregation.field ?? aggregation.alias;
+        const field = quote(aggregation.field ?? aggregation.alias);
         aggregateClause = `aggregate(${field} with ${aggregation.method} as ${aggregation.alias})`;
       }
     } else {
@@ -405,7 +409,7 @@ export class ODataParser {
     // Wrap in groupby if groupBy fields are provided
     let expression: string;
     if (groupBy && groupBy.length > 0) {
-      const groupFields = groupBy.join(",");
+      const groupFields = groupBy.map(quote).join(",");
       expression = `groupby((${groupFields}),${aggregateClause})`;
     } else {
       expression = aggregateClause;

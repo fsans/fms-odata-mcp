@@ -148,6 +148,12 @@ never resolved, causing any client that sends a notification before `tools/list`
 standard MCP clients) to stall indefinitely. Fixed by detecting missing `id` and returning
 HTTP 204 immediately.
 
+### FileMaker Server 26.1.1 point-release features
+Gate these on the exact version (`26.1.1`), never on major version 26. Entries in
+`FM_FEATURE_MATRIX` name the matching `fms-odata-spec` `featureReleases` key.
+`$apply` and `$expand` values need literal `$`, `=` and `;`. PATCH `maxpagesize`
+limits the response, not the records updated.
+
 ### Dify integration
 - Dify's native MCP tool uses **Streamable HTTP** transport — configure the URL as
   `http://host.docker.internal:3333/mcp` (use `host.docker.internal`, not `localhost`, when
