@@ -7,6 +7,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.12.2] - 2026-12-27
+
+Checked on a live FileMaker Server 26.1.1, including webhook delivery to a local
+listener, which confirmed that `rowIDs` are ROWIDs and not primary key values.
+
+### Fixed
+
+- `fm_odata_get_field_value` failed with error 406: the server rejects an `Accept`
+  header that names `text/plain`.
+- Field value and container reads work for fields named like a table or `id`, by
+  retrying with the field ID (FileMaker Server 26+).
+
+---
+
 ## [0.12.1] - 2026-12-27
 
 ### Fixed

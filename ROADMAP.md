@@ -253,7 +253,7 @@
 - [x] CI test job with `npm audit --audit-level=high`
 - [x] Opt-in live smoke test (`npm run test:live`)
 - [ ] `fm_odata_create_related_record` verified against a relationship that allows creation
-- [ ] Successful webhook delivery verified against a reachable endpoint
+- [x] Successful webhook delivery verified against a reachable endpoint (v0.12.2)
 - [ ] Version, tag and publish
 
 **Record IDs on create (tested on 26.1.1).** A normal create already returns the record ID

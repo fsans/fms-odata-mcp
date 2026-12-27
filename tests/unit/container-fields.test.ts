@@ -587,7 +587,8 @@ describe('ODataClient container methods', () => {
       expect(url).toBe(
         'https://test-server.com/fmi/odata/v4/TestDB/contacts(42)/Name/$value'
       );
-      expect(config.headers.Accept).toBe('text/plain, */*');
+      // FileMaker Server 26.1.1 answers 406 when text/plain is named.
+      expect(config.headers.Accept).toBe('*/*');
       expect(res.value).toBe('Alice Smith');
       expect(res.contentType).toBe('text/plain');
       expect(res.isBinaryContainer).toBe(false);

@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { logger } from "./logger.js";
 import { FMServerVersion, parseServerVersion, isFeatureSupported } from "./fm-version.js";
 import { parseHttpUrl, resolveSameOriginHttpUrl } from "./url-security.js";
+import { ODataParser } from "./odata-parser.js";
 
 export interface ODataClientConfig {
   server: string;
@@ -1055,11 +1056,7 @@ export class ODataClient {
     field: string,
     repetition?: number
   ): Promise<ContainerDownloadResult> {
-    const url = `${this.baseUrl}/${encodeURIComponent(table).replace(/%3A/gi, ":")}${this.entityKey(recordId)}/${this.encodeFieldSegment(field, repetition)}/$value`;
-    logger.debug(`Downloading container: ${url}`);
-    const response = await this.axiosInstance.get(url, {
-      responseType: "arraybuffer",
-      headers: { Accept: "*/*" },
+    const response = await this.requestFieldValue(table, recordId, field, repetition, {
       maxContentLength: Infinity,
     });
 
@@ -1088,6 +1085,44 @@ export class ODataClient {
   }
 
   /**
+   * GET `/{field}/$value`. FileMaker reads a field named like a table (or `id`)
+   * as a relationship or keyword, so a failed request is retried by field ID.
+   * `Accept` must stay a bare wildcard: naming text/plain returns error 406.
+   */
+  private async requestFieldValue(
+    table: string,
+    recordId: string,
+    field: string,
+    repetition?: number,
+    config: AxiosRequestConfig = {}
+  ): Promise<AxiosResponse> {
+    // Reject an invalid name or repetition here, outside the retry below.
+    this.encodeFieldSegment(field, repetition);
+    const get = (name: string) => {
+      const url = `${this.baseUrl}/${encodeURIComponent(table).replace(/%3A/gi, ":")}${this.entityKey(recordId)}/${this.encodeFieldSegment(name, repetition)}/$value`;
+      logger.debug(`Getting field value: ${url}`);
+      return this.axiosInstance.get(url, { ...config, responseType: "arraybuffer", headers: { Accept: "*/*" } });
+    };
+    try {
+      return await get(field);
+    } catch (error) {
+      const fieldId = await this.findFieldId(table, field);
+      if (!fieldId) throw error;
+      return get(fieldId);
+    }
+  }
+
+  private async findFieldId(table: string, field: string): Promise<string | undefined> {
+    try {
+      const version = await this.getServerVersion();
+      const fields = ODataParser.parseMetadataForFields(await this.getMetadata(), table, version ?? undefined);
+      return fields.find((f) => f.name === field)?.fieldId;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
    * Read the raw value of a single field via `/{field}/$value`.
    *
    * Scalar fields come back as `text/plain` (HTTP 204 when empty/null).
@@ -1101,12 +1136,7 @@ export class ODataClient {
     field: string,
     repetition?: number
   ): Promise<FieldValueResult> {
-    const url = `${this.baseUrl}/${encodeURIComponent(table).replace(/%3A/gi, ":")}${this.entityKey(recordId)}/${this.encodeFieldSegment(field, repetition)}/$value`;
-    logger.debug(`Getting field value: ${url}`);
-    const response = await this.axiosInstance.get(url, {
-      responseType: "arraybuffer",
-      headers: { Accept: "text/plain, */*" },
-    });
+    const response = await this.requestFieldValue(table, recordId, field, repetition);
 
     const headerType = response.headers?.["content-type"];
     const contentType = headerType

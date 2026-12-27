@@ -567,7 +567,8 @@ The relationship tools follow relationships defined in the database. `recordId` 
   unlink, are related) because FileMaker reports success otherwise. Unlink requires `confirm: true`.
 - `fm_odata_create_related_record` requires a relationship that allows record creation. On the
   26.1.1 test database every attempt returned error -1009, so this tool is not verified live.
-- `$select` on a related-records path returned the wrong entity on 26.1.1, so it is not offered.
+- `$select` is not offered on related records: FileMaker reads a field named like a table
+  (for example `address`) as a relationship and returns a different entity.
 
 ## Webhooks
 
