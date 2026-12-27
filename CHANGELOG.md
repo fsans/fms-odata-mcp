@@ -7,6 +7,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **`npm run test:live`** — smoke test against a throwaway database, skipped unless
+  `FM_LIVE_*` variables are set.
+
+### Changed
+
+- Documented `FM_ALLOW_WEBHOOKS` and the live test settings. The roadmap now defines 1.0.0
+  as FileMaker OData feature coverage.
+
+---
+
 ## [0.12.0] - 2026-12-27
 
 Checked on a live FileMaker Server 26.1.1. Successful delivery by

@@ -23,6 +23,7 @@ npm run dev            # Build then run
 npm test               # Run unit tests (tests/unit/**/*.test.ts)
 npm run test:watch     # Watch mode
 npm run test:coverage  # With coverage report
+npm run test:live      # Live smoke test; needs FM_LIVE_* and a throwaway database
 
 # Docker (convenience script — handles BOM stripping, build, and restart)
 ./start.sh             # Build image and start HTTP container from .env
@@ -64,15 +65,18 @@ FileMaker Server OData 4.01 API
 - `http` — binds on `MCP_PORT` (default 3333)
 - `https` — binds on `MCP_PORT` (default 3443); requires `MCP_CERT_PATH` / `MCP_KEY_PATH`
 
-**42 MCP tools** in four categories (36 standard + 6 optional schema editing when `FM_ALLOW_SCHEMA_EDITS=true`):
-- `src/tools/odata.ts` — 23 tools for OData operations (list tables, describe_table, query/get/create/update/delete
+**54 MCP tools** (44 standard + 4 webhook when `FM_ALLOW_WEBHOOKS=true` + 6 schema editing when `FM_ALLOW_SCHEMA_EDITS=true`):
+- `src/tools/odata.ts` — 29 tools for OData operations (list tables, describe_table, query/get/create/update/delete
   records, query_all_records, metadata, count, service doc, aggregate, cast, build_filter, run_script, list_scripts,
-  bulk create/update/delete records, upload_container, download_container, get_field_value). All
+  bulk create/update/delete records, upload_container, download_container, get_field_value, list_databases, crossjoin,
+  get/create related records, link/unlink records). All
   connection-dependent tools accept an optional `connection` param for per-call session targeting without
   changing the active session.
 - `src/tools/connection.ts` — 8 tools: connect, connect_multi, set_connection, list_connections,
   get_current_connection, list_active_sessions, describe_sessions, get_server_version
 - `src/tools/configuration.ts` — 5 tools for persisted connections in `~/.fms-odata-mcp/config.json`
+- `src/tools/webhooks.ts` — list_webhooks and get_webhook (always), plus create, invoke, delete and
+  delete_all (only when `FM_ALLOW_WEBHOOKS=true`)
 - `src/tools/schema.ts` — 6 optional schema (DDL) tools: create_table, add_fields, delete_table,
   delete_field, create_index, delete_index. Only registered when `FM_ALLOW_SCHEMA_EDITS=true`.
 
@@ -113,6 +117,7 @@ FM_TLS_MAX_VERSION Maximum TLS version (default TLSv1.2; set TLSv1.3 to opt in)
 FM_BATCH_MAX_ITEMS Max records per batch operation (default: 100)
 FM_MAX_RECORDS     Max records from query_all_records (default: 10000, hard cap 50000)
 FM_ALLOW_SCHEMA_EDITS  Enable schema (DDL) tools (default: false)
+FM_ALLOW_WEBHOOKS  Enable webhook create/invoke/delete tools (default: false)
 MCP_TRANSPORT      stdio|http|https (default: stdio)
 MCP_PORT           HTTP/HTTPS port
 MCP_HOST           Bind host (default: localhost)

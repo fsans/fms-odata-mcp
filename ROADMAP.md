@@ -242,121 +242,48 @@
 
 ## 🔧 In Progress / Planned
 
-### 1. Enhanced Error Handling (v0.9.9)
+### v1.0.0 — FileMaker OData feature coverage
 
-**Status**: 📋 Planned — partially delivered  
-**Priority**: High  
-**Estimated Effort**: 2-3 days
+1.0.0 means the documented FileMaker OData surface is covered. The work is complete on
+`feat/v1.0.0` and waits for maintainer approval before it is versioned and released:
 
-**Already done**: underlying socket/TLS error details are surfaced in connection
-failures (v0.9.3). Remaining work:
+- [x] Database listing and cross joins (v0.10.0)
+- [x] Related records: get, create, link, unlink (v0.11.0)
+- [x] Webhooks, with changes behind `FM_ALLOW_WEBHOOKS` (v0.12.0)
+- [x] CI test job with `npm audit --audit-level=high`
+- [x] Opt-in live smoke test (`npm run test:live`)
+- [ ] `fm_odata_create_related_record` verified against a relationship that allows creation
+- [ ] Successful webhook delivery verified against a reachable endpoint
+- [ ] Version, tag and publish
 
-**Implementation Tasks**:
-- [ ] Structured error codes (e.g., `FM_AUTH_ERROR`, `FM_NOT_FOUND`, `FM_SCHEMA_ERROR`)
-- [ ] Error recovery strategies (retry with backoff on transient failures)
-- [ ] Connection retry logic for network timeouts
-- [ ] Better timeout handling (distinguish connect vs read timeouts)
-- [ ] User-friendly error formatting for MCP tool responses
+**Record IDs on create (tested on 26.1.1).** A normal create already returns the record ID
+in `@id` / `@editLink`. `Prefer: fmodata.entity-ids` adds no record ID; it replaces field
+names with `FMFID` identifiers and table names with `FMTID` identifiers. It was therefore
+not implemented. `$batch` creates still return no record IDs.
 
----
+### v2.0.0 — MCP SDK v2
 
-### 2. FileMaker `Prefer` Headers & Record IDs (v0.9.9 / v1.0.0)
+Migration to SDK v2 and the newer MCP specification, starting from the `v1.0.0` tag.
 
-**Status**: 📋 Planned  
-**Priority**: Medium  
-**Estimated Effort**: 1-2 days  
-**FileMaker Support**: Yes — three FileMaker-specific `Prefer` values documented
-in fms-odata-spec.
+### After v2.0.0
 
-FileMaker ignores `Prefer: return=representation`, so create/update responses
-don't include the new record's internal ID. FileMaker-specific Prefer headers
-may close that gap:
+**MCP protocol surface**
 
-**Implementation Tasks**:
-- [ ] Test `Prefer: fmodata.entity-ids` on create/update — if it returns record
-  IDs, expose them in `create_record` / `create_records` responses
-- [ ] Test `Prefer: fmodata.basic-timestamp` and `fmodata.gmtoffset` — expose as
-  optional request options on write tools if they change timestamp semantics
-- [ ] Confirm `Prefer: return=representation` is truly ignored (already noted in
-  code) — document the limitation for users
+- [ ] Tool annotations (`readOnlyHint`, `destructiveHint`)
+- [ ] `outputSchema` and `structuredContent`
+- [ ] MCP resources for `$metadata`, table lists and record pages
+- [ ] Progress notifications and argument completion
 
----
+**Errors and performance**
 
-### 3. MCP Protocol Surface (v1.0.0)
+- [ ] Structured error codes, retry with backoff, connect and read timeouts
+- [ ] Keep-alive, compression, metadata cache TTL
 
-**Status**: 📋 Planned  
-**Priority**: Medium  
-**Estimated Effort**: 3-4 days
+**Testing and documentation**
 
-The server currently declares empty `resources: {}` and uses no annotations or
-structured output. MCP 2025-spec additions would improve agent UX:
-
-**Implementation Tasks**:
-- [ ] **Tool annotations** — `readOnlyHint` on query/describe tools,
-  `destructiveHint` on delete/schema tools (helps clients auto-confirm)
-- [ ] **`outputSchema` + `structuredContent`** — typed tool responses per MCP
-  2025-06-18 spec (record objects, table lists, metadata)
-- [ ] **MCP Resources** — expose `$metadata`, table lists, and record pages as
-  `mcp://` resources for clients that support resource subscriptions
-- [ ] **Progress notifications** — `notifications/progress` during
-  `query_all_records` pagination
-- [ ] **Completion** — `completion/complete` for table/field/script name args
-
----
-
-### 4. Performance Optimization (v1.0.0)
-
-**Status**: 📋 Planned — partially delivered  
-**Priority**: Medium  
-**Estimated Effort**: 2-3 days
-
-**Already done**: `$metadata` caching per session (with invalidation on schema
-mutations), `Prefer: odata.maxpagesize` server-driven paging, server version
-detection cached (v0.5.1). Remaining work:
-
-**Implementation Tasks**:
-- [ ] Connection keep-alive / pooling optimization (axios agent config)
-- [ ] Request/response compression (`Accept-Encoding: gzip`)
-- [ ] Metadata cache TTL / refresh strategy (currently invalidated only on
-  schema edits — stale on out-of-band schema changes)
-
----
-
-### 5. Integration Testing with Live Servers
-
-**Status**: 📋 Planned  
-**Priority**: High  
-**Estimated Effort**: 5-7 days
-
-**Already done**: integration test suites are wired into `npm test` (3 files,
-tool-level, mocked transport). Remaining work needs a real server:
-
-**Implementation Tasks**:
-- [ ] Live-server test fixture (FM Server for Linux in Docker if license permits,
-  or documented setup for a dedicated test server)
-- [ ] Integration suite: connect → query → create → update → delete → metadata
-- [ ] Schema editing integration tests (destructive tests on throwaway DB)
-- [ ] Multi-session integration tests
-- [ ] Version-gated feature matrix verification against real FM servers
-- [ ] CI pipeline (GitHub Actions) — currently only `docker.yml` exists;
-  add a `test` job running `npm run typecheck && npm test`, plus
-  `npm audit --audit-level=high`
-
----
-
-### 6. Documentation & Examples
-
-**Status**: 📋 Planned  
-**Priority**: Medium  
-**Estimated Effort**: Ongoing
-
-**Implementation Tasks**:
-- [ ] Comprehensive `$filter` expression cookbook (common patterns, pitfalls —
-  include the `id`-field limitation and `row_id`/`uuid` workarounds)
-- [ ] Advanced query patterns (nested `$expand`, `$apply` pipelines)
-- [ ] Schema editing cookbook (create-table workflows, field type reference)
-- [ ] Troubleshooting guide (401, 404, 500 errors, SSL issues, TLS alert 50)
-- [ ] Video tutorials (low priority)
+- [ ] Schema editing and multi-session live tests, version matrix against several servers
+- [ ] `$filter`, `$apply`, `$expand` and schema cookbooks, troubleshooting guide
+- [ ] Test `Prefer: fmodata.basic-timestamp` and `fmodata.gmtoffset`
 
 ---
 
@@ -406,8 +333,11 @@ tool-level, mocked transport). Remaining work needs a real server:
 | v0.9.6 | Released | Container upload/download, scalar field values, configurable HTTP body limit, 42 tools |
 | v0.9.7 | Released | Credential/request-origin security hardening |
 | v0.9.8 | Released | FileMaker Server 26.1.1 OData support |
-| v0.9.9 | Planned | FM Prefer headers, structured error handling |
-| v1.0.0 | Future | MCP protocol surface (resources, annotations, structured output), perf |
+| v0.10.0 | Tagged | Database listing, cross join |
+| v0.11.0 | Tagged | Relationship tools |
+| v0.12.0 | Tagged | Webhook tools |
+| v1.0.0 | Awaiting approval | FileMaker OData feature coverage |
+| v2.0.0 | Future | MCP SDK v2 |
 
 ---
 
