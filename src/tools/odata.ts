@@ -23,16 +23,20 @@ export const connectionParam = {
   },
 };
 
+const recordIdHelp =
+  "Primary key value from the record's @id (not the ROWID). For a compound key, pass everything " +
+  "between the parentheses, e.g. 42,'abc'.";
+
 const relationshipParams = {
   table: { type: "string", description: "Parent table name" },
   recordId: {
     type: "string",
-    description: "Numeric record ID of the parent (the first value in its @id). Compound keys are not supported.",
+    description: "Numeric key of the parent (the first value in its @id, not the ROWID). Compound keys are not supported.",
   },
   related: { type: "string", description: "Related table (navigation property in $metadata)" },
 };
 const relatedKeyParam = {
-  relatedKey: { type: "string", description: "Numeric record ID of the related record" },
+  relatedKey: { type: "string", description: "Numeric key of the related record (from its @id, not the ROWID)" },
 };
 
 /**
@@ -211,7 +215,7 @@ export const odataTools = [
         },
         recordId: {
           type: "string",
-          description: "Record ID",
+          description: recordIdHelp,
         },
         select: {
           type: "string",
@@ -556,7 +560,7 @@ export const odataTools = [
         },
         recordId: {
           type: "string",
-          description: "Record ID to update",
+          description: recordIdHelp,
         },
         data: {
           type: "object",
@@ -579,7 +583,7 @@ export const odataTools = [
         },
         recordId: {
           type: "string",
-          description: "Record ID to delete",
+          description: recordIdHelp,
         },
         ...connectionParam,
       },

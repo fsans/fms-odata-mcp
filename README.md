@@ -553,10 +553,15 @@ expand: "contact($select=first_name),email($select=address)"
   table order, so the response text is passed through unparsed.
 - `top` defaults to 100. `apply` and `orderby` need FileMaker Server 26.1.1+.
 
+## Record keys
+
+`recordId` is the primary key value shown in a record's `@id`, not the FileMaker ROWID. Tables
+with a compound key accept everything between the parentheses, for example `42,'abc'`.
+
 ## Relationships
 
 The relationship tools follow relationships defined in the database. `recordId` and
-`relatedKey` are numeric record IDs; FileMaker rejects compound keys when changing references.
+`relatedKey` are numeric primary key values; FileMaker rejects compound keys when changing references.
 
 - `fm_odata_link_records` and `fm_odata_unlink_records` check that the records exist (and, for
   unlink, are related) because FileMaker reports success otherwise. Unlink requires `confirm: true`.
@@ -571,8 +576,10 @@ to leak data. The tools that create, invoke or delete webhooks are hidden and re
 `FM_ALLOW_WEBHOOKS=true`. Enable it only when you need it, with a least-privilege account.
 
 - Destinations must be `http` or `https` URLs without embedded credentials.
-- Header values are shown as `***` in list and get results. Query strings in webhook URLs are
-  not redacted, so put secrets in headers.
+- Header values, URL credentials and query values are shown as `***` in list and get results.
+  Secrets placed in the URL path are not masked.
+- `fm_odata_invoke_webhook` takes FileMaker ROWIDs, which differ from the key in `@id`. Read
+  them with `$select=ROWID`.
 - Delete tools require `confirm: true`. Before FileMaker Server 26.1.1,
   `fm_odata_delete_all_webhooks` deletes webhooks one by one.
 - In `select` and `filter`, the reserved `id` field must not be used unquoted.

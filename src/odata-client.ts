@@ -222,6 +222,10 @@ export function detectContainerMimeFromBytes(buf: Buffer): string | null {
   return null;
 }
 
+/** One OData key literal: a number or a single-quoted string with doubled apostrophes. */
+const KEY_LITERAL = String.raw`(?:-?\d+(?:\.\d+)?|'(?:[^']|'')*')`;
+const COMPOUND_KEY = new RegExp(`^${KEY_LITERAL}(?:,${KEY_LITERAL})+$`);
+
 /**
  * Validate a string destined for an HTTP header value (filename, MIME
  * type). Rejects empty values and CR/LF/NUL characters to prevent header
@@ -462,10 +466,14 @@ export class ODataClient {
    * FileMaker Server exposes entity keys as numeric (Edm.Int64); sending a quoted
    * string fails with error 8309 "An expression contains incompatible data types".
    * We emit the unquoted form for purely numeric record IDs, and properly escape
-   * apostrophes for string-key paths.
+   * apostrophes for string-key paths. A compound key, written as in `@id`
+   * (`42,'a','b'`), is already a list of literals and only needs URL encoding.
    */
   private entityKey(recordId: string | number): string {
     const rid = String(recordId);
+    if (COMPOUND_KEY.test(rid)) {
+      return `(${encodeURIComponent(rid).replace(/%2C/g, ",").replace(/%40/g, "@")})`;
+    }
     return /^-?\d+$/.test(rid) ? `(${rid})` : `('${rid.replace(/'/g, "''")}')`;
   }
 

@@ -72,6 +72,25 @@ describe('webhook tools', () => {
     }
   });
 
+  test('list masks query values and credentials in the destination URL', async () => {
+    const webhook = 'https://user_a:pw-secret@hooks.example.com/in?token=q-secret&bare-secret#frag-secret';
+    http.get.mockResolvedValue({ data: { webhooks: [{ webhookID: 1, webhook }] } });
+    const result = await run('list_webhooks');
+    expect(result.content[0].text).toContain('"https://***@hooks.example.com/in?token=***&***"');
+    expect(result.content[0].text).not.toContain('secret');
+  });
+
+  test('a destination URL without secrets is shown unchanged', async () => {
+    http.get.mockResolvedValue({ data: { webhooks: [{ webhookID: 1, webhook: 'https://hooks.example.com:8080/in' }] } });
+    const result = await run('list_webhooks');
+    expect(result.content[0].text).toContain('"https://hooks.example.com:8080/in"');
+  });
+
+  test('invoke describes rowIds as ROWIDs', () => {
+    const tool: any = webhookWriteTools.find((t) => t.name === 'fm_odata_invoke_webhook');
+    expect(tool.inputSchema.properties.rowIds.description).toContain('ROWID');
+  });
+
   test('create posts the definition without the connection argument', async () => {
     const definition = { webhook: 'https://hooks.example.com/x', tableName: 't', select: 'a', maxFailedAttempts: 2 };
     await run('create_webhook', { ...definition, connection: undefined });

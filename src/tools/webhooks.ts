@@ -34,8 +34,8 @@ const tool = (name: string, description: string, properties: object = {}, requir
 });
 
 export const webhookReadTools = [
-  tool("fm_odata_list_webhooks", "List the webhooks of the database. Header values are redacted."),
-  tool("fm_odata_get_webhook", "Get one webhook by ID. Header values are redacted.", webhookIdParam, ["webhookId"]),
+  tool("fm_odata_list_webhooks", "List the webhooks of the database. Header values and URL secrets are redacted."),
+  tool("fm_odata_get_webhook", "Get one webhook by ID. Header values and URL secrets are redacted.", webhookIdParam, ["webhookId"]),
 ];
 
 export const webhookWriteTools = [
@@ -61,7 +61,7 @@ export const webhookWriteTools = [
     "Trigger a webhook for specific records, sending them to its destination",
     {
       ...webhookIdParam,
-      rowIds: { type: "array", items: { type: "number" }, minItems: 1, description: "Record IDs to send" },
+      rowIds: { type: "array", items: { type: "number" }, minItems: 1, description: "FileMaker ROWIDs of the records to send. A ROWID is not the key in @id; read it with $select=ROWID." },
     },
     ["webhookId", "rowIds"]
   ),
@@ -74,9 +74,25 @@ export const webhookWriteTools = [
   ]),
 ];
 
-/** Replace header values, which often carry tokens, before a webhook is shown. */
+/** Mask credentials and query values of a destination URL; drop its fragment. */
+function redactUrl(raw: string): string {
+  const match = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*@)?([^?#]*)(\?[^#]*)?(#.*)?$/i.exec(raw);
+  if (!match) return "***";
+  const [, scheme, userinfo, rest, query] = match;
+  const masked = query
+    ?.slice(1)
+    .split("&")
+    .map((part) => (part.includes("=") ? `${part.slice(0, part.indexOf("="))}=***` : "***"))
+    .join("&");
+  return `${scheme}${userinfo ? "***@" : ""}${rest}${query ? `?${masked}` : ""}`;
+}
+
+/** Replace header values and URL secrets, which often carry tokens, before a webhook is shown. */
 export function redactWebhook(hook: any): any {
   const out = { ...hook };
+  if (typeof out.webhook === "string") {
+    out.webhook = redactUrl(out.webhook);
+  }
   for (const key of ["endpointHeaders", "queryHeaders", "headers"]) {
     if (out[key] && typeof out[key] === "object") {
       out[key] = Object.fromEntries(Object.keys(out[key]).map((name) => [name, "***"]));

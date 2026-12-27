@@ -7,7 +7,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
-## [Unreleased]
+## [0.12.1] - 2026-12-27
+
+### Fixed
+
+- Get, update and delete (and field and container reads) accept compound keys such as
+  `42,'abc'` instead of quoting them as one string.
+- `fm_odata_invoke_webhook` now describes `rowIds` as FileMaker ROWIDs, and record key
+  descriptions say they are primary key values, not ROWIDs.
+
+### Security
+
+- Webhook list and get results mask credentials and query values in destination URLs.
 
 ### Added
 
