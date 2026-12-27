@@ -8,7 +8,7 @@ for AI assistants like Claude Desktop, Windsurf, Cursor, and Cline.
 
 ## Features
 
-- **48 MCP Tools** for FileMaker database operations (42 standard + 6 optional schema editing)
+- **54 MCP Tools** for FileMaker database operations (44 standard + 4 optional webhook + 6 optional schema editing)
 - **Multi-File Support** - Connect to multiple databases simultaneously (`fm_odata_connect_multi`)
 - **Session Management** - List and target active sessions per call
   (`fm_odata_list_active_sessions`, per-call `connection` param)
@@ -367,6 +367,7 @@ Create a new contact with name "John Doe" and email "john@example.com"
 | **Diagnostics**   | `fm_odata_get_server_version` |
 | **Config**        | `fm_odata_config_add_connection`, `fm_odata_config_remove_connection`, `fm_odata_config_list_connections`, `fm_odata_config_get_connection`, `fm_odata_config_set_default_connection` |
 | **Relationships** | `fm_odata_get_related_records`, `fm_odata_create_related_record`, `fm_odata_link_records`, `fm_odata_unlink_records` |
+| **Webhooks** | `fm_odata_list_webhooks`, `fm_odata_get_webhook`; with `FM_ALLOW_WEBHOOKS=true`: `fm_odata_create_webhook`, `fm_odata_invoke_webhook`, `fm_odata_delete_webhook`, `fm_odata_delete_all_webhooks` |
 | **Containers**    | `fm_odata_upload_container`, `fm_odata_download_container`, `fm_odata_get_field_value` |
 | **Schema (DDL)**  | `fm_odata_create_table`, `fm_odata_add_fields`, `fm_odata_delete_table`, `fm_odata_delete_field`, `fm_odata_create_index`, `fm_odata_delete_index` |
 
@@ -413,6 +414,7 @@ Create a new contact with name "John Doe" and email "john@example.com"
 | `FM_BATCH_MAX_ITEMS` | Max records per bulk create/update/delete call | No | `100` |
 | `FM_MAX_RECORDS` | Max records returned by `query_all_records` | No       | `10000` |
 | `FM_ALLOW_SCHEMA_EDITS` | Enable schema (DDL) tools             | No       | `false` |
+| `FM_ALLOW_WEBHOOKS` | Enable webhook create/invoke/delete tools | No | `false` |
 
 ### Credential scope and request boundaries
 
@@ -561,6 +563,19 @@ The relationship tools follow relationships defined in the database. `recordId` 
 - `fm_odata_create_related_record` requires a relationship that allows record creation. On the
   26.1.1 test database every attempt returned error -1009, so this tool is not verified live.
 - `$select` on a related-records path returned the wrong entity on 26.1.1, so it is not offered.
+
+## Webhooks
+
+A webhook sends database records to an outside URL, so a prompt-injected agent could use one
+to leak data. The tools that create, invoke or delete webhooks are hidden and refused unless
+`FM_ALLOW_WEBHOOKS=true`. Enable it only when you need it, with a least-privilege account.
+
+- Destinations must be `http` or `https` URLs without embedded credentials.
+- Header values are shown as `***` in list and get results. Query strings in webhook URLs are
+  not redacted, so put secrets in headers.
+- Delete tools require `confirm: true`. Before FileMaker Server 26.1.1,
+  `fm_odata_delete_all_webhooks` deletes webhooks one by one.
+- In `select` and `filter`, the reserved `id` field must not be used unquoted.
 
 ## Container Fields
 

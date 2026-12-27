@@ -7,6 +7,21 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.12.0] - 2026-12-27
+
+Checked on a live FileMaker Server 26.1.1. Successful delivery by
+`fm_odata_invoke_webhook` was not checked, because the test destination was unresolvable.
+
+### Added
+
+- **Webhook tools** — `fm_odata_list_webhooks` and `fm_odata_get_webhook`, with header
+  values redacted.
+- **Opt-in webhook changes** (`FM_ALLOW_WEBHOOKS=true`) — `fm_odata_create_webhook`,
+  `fm_odata_invoke_webhook`, `fm_odata_delete_webhook` and
+  `fm_odata_delete_all_webhooks`.
+
+---
+
 ## [0.11.0] - 2026-12-27
 
 Get, link and unlink were checked on a live FileMaker Server 26.1.1.

@@ -1502,6 +1502,41 @@ export class ODataClient {
     await this.axiosInstance.delete(url);
   }
 
+  async listWebhooks(): Promise<any> {
+    const response = await this.axiosInstance.get(`${this.baseUrl}/Webhook.GetAll`);
+    return response.data;
+  }
+
+  async getWebhook(id: number): Promise<any> {
+    const response = await this.axiosInstance.get(this.webhookUrl("Get", id));
+    return response.data;
+  }
+
+  async addWebhook(definition: Record<string, unknown>): Promise<any> {
+    const response = await this.axiosInstance.post(`${this.baseUrl}/Webhook.Add`, definition);
+    return response.data;
+  }
+
+  async invokeWebhook(id: number, rowIDs: number[]): Promise<void> {
+    await this.axiosInstance.post(this.webhookUrl("Invoke", id), { rowIDs });
+  }
+
+  // FileMaker rejects a POST without a JSON body, hence the empty objects.
+  async deleteWebhook(id: number): Promise<void> {
+    await this.axiosInstance.post(this.webhookUrl("Delete", id), {});
+  }
+
+  async deleteAllWebhooks(): Promise<void> {
+    await this.axiosInstance.post(`${this.baseUrl}/Webhook.DeleteAll`, {});
+  }
+
+  private webhookUrl(action: "Get" | "Invoke" | "Delete", id: number): string {
+    if (!Number.isInteger(id) || id < 1) {
+      throw new Error(`Invalid webhookId "${id}": must be a positive integer`);
+    }
+    return `${this.baseUrl}/Webhook.${action}(${id})`;
+  }
+
   /**
    * Run a FileMaker script by name.
    *

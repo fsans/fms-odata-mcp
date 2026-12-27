@@ -12,7 +12,7 @@ import type { ODataClient, ScriptResult } from "../odata-client.js";
  * Shared property definition for the optional per-call connection targeting param.
  * Added to every OData tool that requires an active session.
  */
-const connectionParam = {
+export const connectionParam = {
   connection: {
     type: "string",
     description:
@@ -873,7 +873,7 @@ export const odataTools = [
  * this does NOT change the active session pointer).
  * Otherwise the currently active session is used.
  */
-function resolveClient(args: any) {
+export function resolveClient(args: any) {
   if (args?.connection) {
     const named = connectionManager.getClientByName(args.connection);
     if (!named) {
