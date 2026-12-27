@@ -89,7 +89,7 @@ describe("OData Tools", () => {
 
   describe("Tool Definitions", () => {
     it("should export correct number of tools", () => {
-      expect(odataTools).toHaveLength(25);
+      expect(odataTools).toHaveLength(29);
     });
 
     it("should have metadata tools", () => {

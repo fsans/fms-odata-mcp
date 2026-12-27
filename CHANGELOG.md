@@ -7,6 +7,23 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.11.0] - 2026-12-27
+
+Get, link and unlink were checked on a live FileMaker Server 26.1.1.
+
+### Added
+
+- **Relationship tools** — `fm_odata_get_related_records`,
+  `fm_odata_create_related_record`, `fm_odata_link_records` and
+  `fm_odata_unlink_records` (requires `confirm: true`).
+
+### Known limitations
+
+- `fm_odata_create_related_record` is not verified live: the test database's
+  relationships returned error -1009.
+
+---
+
 ## [0.10.0] - 2026-12-27
 
 Checked on a live FileMaker Server 26.1.1.

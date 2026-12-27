@@ -23,6 +23,18 @@ const connectionParam = {
   },
 };
 
+const relationshipParams = {
+  table: { type: "string", description: "Parent table name" },
+  recordId: {
+    type: "string",
+    description: "Numeric record ID of the parent (the first value in its @id). Compound keys are not supported.",
+  },
+  related: { type: "string", description: "Related table (navigation property in $metadata)" },
+};
+const relatedKeyParam = {
+  relatedKey: { type: "string", description: "Numeric record ID of the related record" },
+};
+
 /**
  * OData Tool Definitions
  */
@@ -286,6 +298,67 @@ export const odataTools = [
         ...connectionParam,
       },
       required: ["tables"],
+    },
+  },
+
+  // Relationship Tools
+  {
+    name: "fm_odata_get_related_records",
+    description:
+      "Get the records related to one record through a relationship. " +
+      "To return only some fields, use fm_odata_get_record with expand instead.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ...relationshipParams,
+        filter: { type: "string", description: "$filter expression on the related table" },
+        orderby: { type: "string", description: "$orderby expression" },
+        top: { type: "number", description: "Maximum records to return" },
+        skip: { type: "number", description: "Records to skip" },
+        count: { type: "boolean", description: "Include the total count" },
+        ...connectionParam,
+      },
+      required: ["table", "recordId", "related"],
+    },
+  },
+  {
+    name: "fm_odata_create_related_record",
+    description:
+      "Create a record related to an existing record. The FileMaker relationship must allow record " +
+      "creation. If the server refuses (error -1009), create the record with fm_odata_create_record " +
+      "and connect it with fm_odata_link_records.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ...relationshipParams,
+        data: { type: "object", description: "Field values for the new record" },
+        ...connectionParam,
+      },
+      required: ["table", "recordId", "related", "data"],
+    },
+  },
+  {
+    name: "fm_odata_link_records",
+    description: "Relate an existing record to a parent record (sets the relationship's match field)",
+    inputSchema: {
+      type: "object",
+      properties: { ...relationshipParams, ...relatedKeyParam, ...connectionParam },
+      required: ["table", "recordId", "related", "relatedKey"],
+    },
+  },
+  {
+    name: "fm_odata_unlink_records",
+    description:
+      "Remove the relationship between two records without deleting either one. Requires confirm: true.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ...relationshipParams,
+        ...relatedKeyParam,
+        confirm: { type: "boolean", description: "Must be true to unlink" },
+        ...connectionParam,
+      },
+      required: ["table", "recordId", "related", "relatedKey", "confirm"],
     },
   },
 
@@ -860,6 +933,12 @@ export async function handleODataTool(name: string, args: any): Promise<any> {
       case "fm_odata_get_metadata":
         return await handleGetMetadata(client);
 
+      case "fm_odata_get_related_records":
+      case "fm_odata_create_related_record":
+      case "fm_odata_link_records":
+      case "fm_odata_unlink_records":
+        return await handleRelationship(name, client, args);
+
       case "fm_odata_crossjoin":
         return await handleCrossJoin(client, args);
 
@@ -957,6 +1036,38 @@ async function handleListDatabases(client: ODataClient) {
   return {
     content: [{ type: "text", text: `Available databases:\n${names.join("\n")}` }],
   };
+}
+
+async function handleRelationship(name: string, client: ODataClient, args: any) {
+  const { table, recordId, related, relatedKey } = args;
+  const text = (value: string, isError?: boolean) => ({
+    content: [{ type: "text", text: value }],
+    ...(isError ? { isError } : {}),
+  });
+  if (!recordId || (name.endsWith("link_records") && !relatedKey)) {
+    return text("Error: recordId and, for link/unlink, relatedKey are required.", true);
+  }
+
+  switch (name) {
+    case "fm_odata_get_related_records": {
+      const { filter, orderby, top, skip, count } = args;
+      const data = await client.getRelatedRecords(table, recordId, related, { filter, orderby, top, skip, count });
+      return text(JSON.stringify(data, null, 2));
+    }
+    case "fm_odata_create_related_record": {
+      const data = await client.createRelatedRecord(table, recordId, related, args.data);
+      return text(`Related record created:\n${JSON.stringify(data, null, 2)}`);
+    }
+    case "fm_odata_link_records":
+      await client.linkRecords(table, recordId, related, relatedKey);
+      return text(`Linked ${related}(${relatedKey}) to ${table}(${recordId}).`);
+    default:
+      if (args.confirm !== true) {
+        return text("Error: unlinking requires confirm: true.", true);
+      }
+      await client.unlinkRecords(table, recordId, related, relatedKey);
+      return text(`Unlinked ${related}(${relatedKey}) from ${table}(${recordId}).`);
+  }
 }
 
 async function handleCrossJoin(client: ODataClient, args: any) {

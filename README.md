@@ -8,7 +8,7 @@ for AI assistants like Claude Desktop, Windsurf, Cursor, and Cline.
 
 ## Features
 
-- **44 MCP Tools** for FileMaker database operations (38 standard + 6 optional schema editing)
+- **48 MCP Tools** for FileMaker database operations (42 standard + 6 optional schema editing)
 - **Multi-File Support** - Connect to multiple databases simultaneously (`fm_odata_connect_multi`)
 - **Session Management** - List and target active sessions per call
   (`fm_odata_list_active_sessions`, per-call `connection` param)
@@ -366,6 +366,7 @@ Create a new contact with name "John Doe" and email "john@example.com"
 | **Sessions**      | `fm_odata_list_active_sessions`, `fm_odata_describe_sessions` |
 | **Diagnostics**   | `fm_odata_get_server_version` |
 | **Config**        | `fm_odata_config_add_connection`, `fm_odata_config_remove_connection`, `fm_odata_config_list_connections`, `fm_odata_config_get_connection`, `fm_odata_config_set_default_connection` |
+| **Relationships** | `fm_odata_get_related_records`, `fm_odata_create_related_record`, `fm_odata_link_records`, `fm_odata_unlink_records` |
 | **Containers**    | `fm_odata_upload_container`, `fm_odata_download_container`, `fm_odata_get_field_value` |
 | **Schema (DDL)**  | `fm_odata_create_table`, `fm_odata_add_fields`, `fm_odata_delete_table`, `fm_odata_delete_field`, `fm_odata_create_index`, `fm_odata_delete_index` |
 
@@ -549,6 +550,17 @@ expand: "contact($select=first_name),email($select=address)"
 - Rows are flat. Same-named fields of different tables are returned as repeated JSON keys in
   table order, so the response text is passed through unparsed.
 - `top` defaults to 100. `apply` and `orderby` need FileMaker Server 26.1.1+.
+
+## Relationships
+
+The relationship tools follow relationships defined in the database. `recordId` and
+`relatedKey` are numeric record IDs; FileMaker rejects compound keys when changing references.
+
+- `fm_odata_link_records` and `fm_odata_unlink_records` check that the records exist (and, for
+  unlink, are related) because FileMaker reports success otherwise. Unlink requires `confirm: true`.
+- `fm_odata_create_related_record` requires a relationship that allows record creation. On the
+  26.1.1 test database every attempt returned error -1009, so this tool is not verified live.
+- `$select` on a related-records path returned the wrong entity on 26.1.1, so it is not offered.
 
 ## Container Fields
 

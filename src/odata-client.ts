@@ -469,6 +469,54 @@ export class ODataClient {
     return /^-?\d+$/.test(rid) ? `(${rid})` : `('${rid.replace(/'/g, "''")}')`;
   }
 
+  /** Validate and encode a table (or table occurrence) name used as a path segment. */
+  private tableSegment(name: string): string {
+    if (!name?.trim() || /[\\/(),?#&]/.test(name)) {
+      throw new Error(`Invalid table name "${name}"`);
+    }
+    return encodeURIComponent(name);
+  }
+
+  private relatedPath(table: string, recordId: string, related: string): string {
+    return `${this.tableSegment(table)}${this.entityKey(recordId)}/${this.tableSegment(related)}`;
+  }
+
+  async getRelatedRecords(
+    table: string,
+    recordId: string,
+    related: string,
+    options?: ODataQueryOptions
+  ): Promise<ODataResponse> {
+    const url = this.buildUrl(this.relatedPath(table, recordId, related), options);
+    logger.debug(`Getting related records: ${url}`);
+    const response = await this.axiosInstance.get(url);
+    return response.data;
+  }
+
+  async createRelatedRecord(table: string, recordId: string, related: string, data: any): Promise<any> {
+    const url = `${this.baseUrl}/${this.relatedPath(table, recordId, related)}`;
+    logger.debug(`Creating related record: ${url}`);
+    const response = await this.axiosInstance.post(url, data);
+    return response.data;
+  }
+
+  async linkRecords(table: string, recordId: string, related: string, relatedKey: string): Promise<void> {
+    const target = `${this.baseUrl}/${this.tableSegment(related)}${this.entityKey(relatedKey)}`;
+    const url = `${this.baseUrl}/${this.relatedPath(table, recordId, related)}/$ref`;
+    // FileMaker answers 204 even when the target does not exist, so check first.
+    await this.axiosInstance.get(target);
+    logger.debug(`Linking records: ${url}`);
+    await this.axiosInstance.post(url, { "@odata.id": target });
+  }
+
+  async unlinkRecords(table: string, recordId: string, related: string, relatedKey: string): Promise<void> {
+    const record = `${this.baseUrl}/${this.relatedPath(table, recordId, related)}${this.entityKey(relatedKey)}`;
+    // FileMaker answers 204 even when the records are not related, so check first.
+    await this.axiosInstance.get(record);
+    logger.debug(`Unlinking records: ${record}/$ref`);
+    await this.axiosInstance.delete(`${record}/$ref`);
+  }
+
   /**
    * Encode a field name for use as an OData URL path segment in
    * `/{table}({id})/{field}/$value` style URLs.
@@ -671,8 +719,8 @@ export class ODataClient {
    * fields of different tables as duplicate JSON keys, which JSON.parse drops.
    */
   async crossJoin(tables: string[], options: ODataQueryOptions = {}): Promise<string> {
-    if (tables.length < 2 || tables.some((t) => !t?.trim() || /[\/(),?#&]/.test(t))) {
-      throw new Error("crossjoin requires at least two valid table names");
+    if (tables.length < 2) {
+      throw new Error("crossjoin requires at least two tables");
     }
     const parts: string[] = [];
     if (options.apply) parts.push(`$apply=${this.encodeExpression(options.apply)}`);
@@ -683,7 +731,7 @@ export class ODataClient {
     if (options.expand) parts.push(`$expand=${this.encodeExpression(options.expand)}`);
     if (options.count) parts.push(`$count=true`);
 
-    let url = `${this.baseUrl}/$crossjoin(${tables.map(encodeURIComponent).join(",")})`;
+    let url = `${this.baseUrl}/$crossjoin(${tables.map((t) => this.tableSegment(t)).join(",")})`;
     if (parts.length) url += `?${parts.join("&")}`;
     logger.debug(`Cross join: ${url}`);
     const response = await this.axiosInstance.get(url, { transformResponse: (d) => d });
