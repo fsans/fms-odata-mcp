@@ -6,7 +6,7 @@ import {
   SUPPORTED_CONTAINER_TYPES,
   normalizeAndValidateBase64,
 } from "../odata-client.js";
-import type { ScriptResult } from "../odata-client.js";
+import type { ODataClient, ScriptResult } from "../odata-client.js";
 
 /**
  * Shared property definition for the optional per-call connection targeting param.
@@ -31,6 +31,15 @@ export const odataTools = [
   {
     name: "fm_odata_get_service_document",
     description: "Get the OData service document listing all available tables/entity sets in the database",
+    inputSchema: {
+      type: "object",
+      properties: { ...connectionParam },
+      required: [],
+    },
+  },
+  {
+    name: "fm_odata_list_databases",
+    description: "List the names of the databases on the server that the connection's account can access",
     inputSchema: {
       type: "object",
       properties: { ...connectionParam },
@@ -245,6 +254,38 @@ export const odataTools = [
         ...connectionParam,
       },
       required: ["table"],
+    },
+  },
+
+  {
+    name: "fm_odata_crossjoin",
+    description:
+      "Cross join two or more unrelated tables via $crossjoin. Always pass expand with a $select per table " +
+      "(e.g. 'contact($select=first_name),email($select=address)'): without $expand FileMaker documents that " +
+      "only record references are returned (26.1.1 instead returns all fields merged). " +
+      "Fields are prefixed with the table name in filter and orderby (e.g. 'contact/email eq people/email'). " +
+      "Every table used in filter must also be listed in expand. Do not select the 'id' field unquoted. " +
+      "Rows are flat: same-named fields from different tables appear as repeated JSON keys in table order. " +
+      "$orderby and $apply work reliably only on FileMaker Server 26.1.1+.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tables: {
+          type: "array",
+          items: { type: "string" },
+          minItems: 2,
+          description: "Table names to join",
+        },
+        expand: { type: "string", description: "$expand expression listing the tables and fields to return" },
+        filter: { type: "string", description: "$filter expression, including the join criteria" },
+        orderby: { type: "string", description: "$orderby expression (e.g. 'contact/last_name desc')" },
+        apply: { type: "string", description: "$apply expression (26.1.1+ only)" },
+        top: { type: "number", description: "Maximum rows to return (default 100)" },
+        skip: { type: "number", description: "Rows to skip" },
+        count: { type: "boolean", description: "Include the total count of matching rows" },
+        ...connectionParam,
+      },
+      required: ["tables"],
     },
   },
 
@@ -813,8 +854,14 @@ export async function handleODataTool(name: string, args: any): Promise<any> {
       case "fm_odata_get_service_document":
         return await handleGetServiceDocument(client);
 
+      case "fm_odata_list_databases":
+        return await handleListDatabases(client);
+
       case "fm_odata_get_metadata":
         return await handleGetMetadata(client);
+
+      case "fm_odata_crossjoin":
+        return await handleCrossJoin(client, args);
 
       case "fm_odata_list_tables":
         return await handleListTables(client, args);
@@ -902,6 +949,46 @@ async function handleGetServiceDocument(client: any) {
   const serviceDoc = await client.getServiceDocument();
   return {
     content: [{ type: "text", text: ODataParser.formatServiceDocument(serviceDoc) }],
+  };
+}
+
+async function handleListDatabases(client: ODataClient) {
+  const names = await client.listDatabases();
+  return {
+    content: [{ type: "text", text: `Available databases:\n${names.join("\n")}` }],
+  };
+}
+
+async function handleCrossJoin(client: ODataClient, args: any) {
+  const { tables, expand, filter, orderby, apply, top, skip, count } = args;
+  if (!Array.isArray(tables)) {
+    return { content: [{ type: "text", text: "Error: tables must be an array of table names." }], isError: true };
+  }
+
+  const version = orderby || apply ? await client.getServerVersion() : null;
+  // Older servers silently ignore $apply, which would pass raw rows off as aggregates.
+  if (apply && version && !isFeatureSupported(version, "crossjoin_apply_fixed")) {
+    return {
+      content: [{ type: "text", text: featureWarning(version, "crossjoin_apply_fixed")! }],
+      isError: true,
+    };
+  }
+  const notices = [
+    apply && featureWarning(version, "crossjoin_apply_fixed"),
+    orderby && featureWarning(version, "crossjoin_orderby_fixed"),
+  ].filter(Boolean);
+
+  const body = await client.crossJoin(tables, {
+    expand,
+    filter,
+    orderby,
+    apply,
+    top: top ?? (apply ? undefined : 100),
+    skip,
+    count,
+  });
+  return {
+    content: [{ type: "text", text: [...notices, body].join("\n") }],
   };
 }
 

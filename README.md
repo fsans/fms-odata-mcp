@@ -8,7 +8,7 @@ for AI assistants like Claude Desktop, Windsurf, Cursor, and Cline.
 
 ## Features
 
-- **42 MCP Tools** for FileMaker database operations (36 standard + 6 optional schema editing)
+- **44 MCP Tools** for FileMaker database operations (38 standard + 6 optional schema editing)
 - **Multi-File Support** - Connect to multiple databases simultaneously (`fm_odata_connect_multi`)
 - **Session Management** - List and target active sessions per call
   (`fm_odata_list_active_sessions`, per-call `connection` param)
@@ -358,7 +358,7 @@ Create a new contact with name "John Doe" and email "john@example.com"
 
 | Category          | Tools                                                                 |
 |-------------------|-----------------------------------------------------------------------|
-| **Discovery**     | `fm_odata_list_tables`, `fm_odata_get_metadata`, `fm_odata_get_service_document` |
+| **Discovery**     | `fm_odata_list_databases`, `fm_odata_list_tables`, `fm_odata_get_metadata`, `fm_odata_get_service_document`, `fm_odata_crossjoin` |
 | **Queries**       | `fm_odata_query_records`, `fm_odata_get_record`, `fm_odata_get_records`, `fm_odata_count_records` |
 | **CRUD**          | `fm_odata_create_record`, `fm_odata_update_record`, `fm_odata_delete_record` |
 | **FM 2024/2025+** | `fm_odata_aggregate`, `fm_odata_cast`, `fm_odata_build_filter` |
@@ -531,6 +531,24 @@ Merged schema with field comments and AI annotations:
 
 On v25 and older servers these options are ignored safely — call
 `fm_odata_get_server_version` first to check `metadata_comments` support.
+
+## Cross Joins
+
+`fm_odata_crossjoin` joins unrelated tables with `$crossjoin(T1,T2)`:
+
+```text
+tables: ["contact", "email"]
+filter: "contact/email eq email/address"
+expand: "contact($select=first_name),email($select=address)"
+```
+
+- Always pass `expand`. Without it FileMaker documents that only record references are
+  returned; 26.1.1 was observed to return every field of every table merged into one object.
+- Every table used in `filter` must also appear in `expand`, otherwise the server returns error 8309.
+- Use `$select` only inside `expand`; a top-level `$select` is rejected by the server.
+- Rows are flat. Same-named fields of different tables are returned as repeated JSON keys in
+  table order, so the response text is passed through unparsed.
+- `top` defaults to 100. `apply` and `orderby` need FileMaker Server 26.1.1+.
 
 ## Container Fields
 

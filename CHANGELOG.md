@@ -7,6 +7,23 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.10.0] - 2026-12-27
+
+Checked on a live FileMaker Server 26.1.1.
+
+### Added
+
+- **`fm_odata_list_databases`** — lists the databases the account can access.
+- **`fm_odata_crossjoin`** — `$crossjoin` of unrelated tables with `$filter`,
+  `$expand`, `$orderby`, `$apply` and paging (100 rows by default).
+
+### Security
+
+- Updated dependencies to clear high-severity advisories (`axios` is now `~1.22.0`)
+  and added `npm audit --audit-level=high` to CI.
+
+---
+
 ## [0.9.8] - 2026-12-22
 
 Read-only checks on a live FileMaker Server 26.1.1 passed for `$apply` count,

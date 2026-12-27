@@ -414,6 +414,14 @@ export class ODataClient {
       // error payloads arrive as Buffer/ArrayBuffer rather than parsed JSON.
       // Decode UTF-8 and attempt JSON.parse so OData error codes surface.
       let responseData = error.response.data;
+      // Raw-text requests (crossjoin) deliver error payloads as strings.
+      if (typeof responseData === "string") {
+        try {
+          responseData = JSON.parse(responseData);
+        } catch {
+          // Not JSON; fall through to HTTP status error below
+        }
+      }
       if (
         Buffer.isBuffer(responseData) ||
         responseData instanceof ArrayBuffer ||
@@ -644,6 +652,42 @@ export class ODataClient {
     logger.debug(`Getting service document from ${this.baseUrl}`);
     const response = await this.axiosInstance.get(this.baseUrl);
     return response.data;
+  }
+
+  /**
+   * List the databases the account can access. The request has no database in the URL.
+   */
+  async listDatabases(): Promise<string[]> {
+    const root = this.baseUrl.slice(0, -(this.config.database.length + 1));
+    logger.debug(`Listing databases from ${root}`);
+    const response = await this.axiosInstance.get(root);
+    return (response.data?.value ?? []).map((d: { name: string }) => d.name);
+  }
+
+  /**
+   * Cross join unrelated tables via GET /$crossjoin(T1,T2).
+   *
+   * Returns the response body as unparsed text: FileMaker emits same-named
+   * fields of different tables as duplicate JSON keys, which JSON.parse drops.
+   */
+  async crossJoin(tables: string[], options: ODataQueryOptions = {}): Promise<string> {
+    if (tables.length < 2 || tables.some((t) => !t?.trim() || /[\/(),?#&]/.test(t))) {
+      throw new Error("crossjoin requires at least two valid table names");
+    }
+    const parts: string[] = [];
+    if (options.apply) parts.push(`$apply=${this.encodeExpression(options.apply)}`);
+    if (options.filter) parts.push(`$filter=${this.odataEncode(options.filter)}`);
+    if (options.orderby) parts.push(`$orderby=${this.odataEncode(options.orderby)}`);
+    if (options.top !== undefined) parts.push(`$top=${options.top}`);
+    if (options.skip !== undefined) parts.push(`$skip=${options.skip}`);
+    if (options.expand) parts.push(`$expand=${this.encodeExpression(options.expand)}`);
+    if (options.count) parts.push(`$count=true`);
+
+    let url = `${this.baseUrl}/$crossjoin(${tables.map(encodeURIComponent).join(",")})`;
+    if (parts.length) url += `?${parts.join("&")}`;
+    logger.debug(`Cross join: ${url}`);
+    const response = await this.axiosInstance.get(url, { transformResponse: (d) => d });
+    return String(response.data);
   }
 
   /**
