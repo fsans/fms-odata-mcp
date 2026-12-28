@@ -7,6 +7,28 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [1.0.0] - 2026-12-28
+
+First release with coverage of the FileMaker OData feature set, verified against
+FileMaker Server 26.1.1. Versions 0.10.0 to 0.12.8 below were development milestones
+and were not published.
+
+### Highlights since 0.9.8
+
+- 12 new tools: database listing, cross joins, related records (get, create, link,
+  unlink) and webhooks. There are 54 tools with all options enabled.
+- `fm_odata_query_all_records` and the bulk create, update and delete tools work again;
+  they failed in every release from 0.9.0 to 0.9.8.
+- `id` can be used in queries without quoting it.
+
+### Upgrade notes
+
+- Webhook changes are off unless `FM_ALLOW_WEBHOOKS=true`.
+- `fm_odata_cast` returns `cast()` expressions and `$compute` assignments instead of
+  `Field/Edm.Type` paths. Pass the select form as `compute`, not `select`.
+
+---
+
 ## [0.12.8] - 2026-12-28
 
 Checked on a live FileMaker Server 26.1.1.

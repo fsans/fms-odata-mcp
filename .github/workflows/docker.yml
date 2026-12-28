@@ -2,10 +2,10 @@ name: Build and Publish Docker Image
 
 on:
   push:
-    branches: [ main ]
+    branches: [ master ]
     tags: [ 'v*' ]
   pull_request:
-    branches: [ main ]
+    branches: [ master ]
 
 env:
   REGISTRY: ghcr.io
@@ -66,6 +66,21 @@ jobs:
       with:
         platforms: linux/amd64,linux/arm64
 
+    # Test before anything is published. Runs on pull requests too.
+    - name: Build image for testing
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        load: true
+        tags: fms-odata-mcp:test
+
+    - name: Test Docker image
+      run: |
+        docker run -d --name test-container -p 3333:3333 fms-odata-mcp:test
+        for i in $(seq 1 30); do curl -sf http://localhost:3333/health && break; sleep 1; done
+        curl -f http://localhost:3333/health || { docker logs test-container; exit 1; }
+        docker rm -f test-container
+
     - name: Set lowercase image name
       run: echo "LOWERCASE_IMAGE_NAME=${{ github.repository_owner }}/$(echo ${{ github.event.repository.name }} | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
 
@@ -112,22 +127,3 @@ jobs:
         platforms: linux/amd64,linux/arm64
         tags: ${{ steps.meta.outputs.tags }}
         labels: ${{ steps.meta.outputs.labels }}
-
-    - name: Test Docker image
-      run: |
-        docker run -d --name test-container \
-          --platform linux/amd64 \
-          -e MCP_TRANSPORT=http \
-          -e MCP_PORT=3333 \
-          -p 3333:3333 \
-          ${{ env.REGISTRY }}/${{ env.LOWERCASE_IMAGE_NAME }}:${{ steps.meta.outputs.version }}
-        
-        # Wait for container to start
-        sleep 10
-        
-        # Test health endpoint
-        curl -f http://localhost:3333/health || exit 1
-        
-        # Clean up
-        docker stop test-container
-        docker rm test-container

@@ -15,6 +15,8 @@ for AI assistants like Claude Desktop, Windsurf, Cursor, and Cline.
 - **Schema Discovery** - Merged schema across all active sessions (`fm_odata_describe_sessions`)
 - **Database Discovery** - Explore tables, fields, and metadata
 - **CRUD Operations** - Create, read, update, and delete records
+- **Relationships and Cross Joins** - Read, create, link and unlink related records; join unrelated tables
+- **Webhooks** - List webhooks; create, invoke and delete them when `FM_ALLOW_WEBHOOKS=true`
 - **Container Field Support** - Upload/download GIF, PNG, JPEG, TIFF, and PDF
   container content; read single scalar field values via `/{field}/$value`
 - **Secure Connections** - SSL support for self-signed certificates

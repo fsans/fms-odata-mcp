@@ -240,12 +240,11 @@
 
 ---
 
-## 🔧 In Progress / Planned
+## 🔧 Current and Planned
 
 ### v1.0.0 — FileMaker OData feature coverage
 
-1.0.0 means the documented FileMaker OData surface is covered. The work is complete on
-`feat/v1.0.0` and waits for maintainer approval before it is versioned and released:
+1.0.0 means the documented FileMaker OData surface is covered:
 
 - [x] Database listing and cross joins (v0.10.0)
 - [x] Related records: get, create, link, unlink (v0.11.0)
@@ -254,7 +253,7 @@
 - [x] Opt-in live smoke test (`npm run test:live`)
 - [x] `fm_odata_create_related_record` verified live, by create-and-link (v0.12.3)
 - [x] Successful webhook delivery verified against a reachable endpoint (v0.12.2)
-- [ ] Version, tag and publish
+- [x] Version 1.0.0
 
 **Record IDs on create (tested on 26.1.1).** A normal create already returns the record ID
 in `@id` / `@editLink`. `Prefer: fmodata.entity-ids` adds no record ID; it replaces field
@@ -332,10 +331,7 @@ Migration to SDK v2 and the newer MCP specification, starting from the `v1.0.0` 
 | v0.9.6 | Released | Container upload/download, scalar field values, configurable HTTP body limit, 42 tools |
 | v0.9.7 | Released | Credential/request-origin security hardening |
 | v0.9.8 | Released | FileMaker Server 26.1.1 OData support |
-| v0.10.0 | Tagged | Database listing, cross join |
-| v0.11.0 | Tagged | Relationship tools |
-| v0.12.0 | Tagged | Webhook tools |
-| v1.0.0 | Awaiting approval | FileMaker OData feature coverage |
+| v1.0.0 | Released | FileMaker OData feature coverage, 54 tools |
 | v2.0.0 | Future | MCP SDK v2 |
 
 ---
@@ -362,4 +358,4 @@ Have suggestions for the roadmap?
 
 ---
 
-**Last Updated**: December 2026 (v0.9.8 released; v0.9.9+ planned)
+**Last Updated**: December 2026 (v1.0.0)
