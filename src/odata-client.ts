@@ -502,11 +502,42 @@ export class ODataClient {
     return response.data;
   }
 
+  /**
+   * Create a record related to a parent. FileMaker Server 26.1.1 rejects a POST
+   * to the navigation URL (error -1009), so the record is then created in the
+   * related table, linked through `$ref`, and removed again if that fails.
+   */
   async createRelatedRecord(table: string, recordId: string, related: string, data: any): Promise<any> {
     const url = `${this.baseUrl}/${this.relatedPath(table, recordId, related)}`;
     logger.debug(`Creating related record: ${url}`);
-    const response = await this.axiosInstance.post(url, data);
-    return response.data;
+    try {
+      return (await this.axiosInstance.post(url, data)).data;
+    } catch (error: any) {
+      if (!error?.message?.includes("[-1009]")) throw error;
+    }
+
+    await this.axiosInstance.get(`${this.baseUrl}/${this.tableSegment(table)}${this.entityKey(recordId)}`);
+    const relatedUrl = `${this.baseUrl}/${this.tableSegment(related)}`;
+    const created = (await this.axiosInstance.post(relatedUrl, data)).data;
+    const literal = /\((.*)\)$/.exec(created?.["@id"] ?? "")?.[1];
+    if (!literal) {
+      throw new Error(`A ${related} record was created but not linked: the response had no @id.`);
+    }
+    // entityKey() takes a plain key and quotes strings itself.
+    const relatedKey = /^'(?:[^']|'')*'$/.test(literal) ? literal.slice(1, -1).replace(/''/g, "'") : literal;
+
+    try {
+      await this.linkRecords(table, recordId, related, relatedKey);
+      // $ref can answer 204 without relating anything, so read it back.
+      return (await this.axiosInstance.get(`${url}${this.entityKey(relatedKey)}`)).data;
+    } catch (error: any) {
+      try {
+        await this.axiosInstance.delete(`${relatedUrl}${this.entityKey(relatedKey)}`);
+      } catch {
+        throw new Error(`${related}(${literal}) was created but not linked, and could not be deleted: ${error.message}`);
+      }
+      throw new Error(`Could not link the new ${related} record, so it was deleted: ${error.message}`);
+    }
   }
 
   async linkRecords(table: string, recordId: string, related: string, relatedKey: string): Promise<void> {

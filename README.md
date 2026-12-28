@@ -565,8 +565,9 @@ The relationship tools follow relationships defined in the database. `recordId` 
 
 - `fm_odata_link_records` and `fm_odata_unlink_records` check that the records exist (and, for
   unlink, are related) because FileMaker reports success otherwise. Unlink requires `confirm: true`.
-- `fm_odata_create_related_record` requires a relationship that allows record creation. On the
-  26.1.1 test database every attempt returned error -1009, so this tool is not verified live.
+- FileMaker Server 26.1.1 rejects creating through a relationship (error -1009), even when the
+  relationship allows record creation. `fm_odata_create_related_record` then creates the record in
+  the related table, links it, and deletes it again if linking fails. This is not atomic.
 - `$select` is not offered on related records: FileMaker reads a field named like a table
   (for example `address`) as a relationship and returns a different entity.
 

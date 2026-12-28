@@ -7,6 +7,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.12.3] - 2026-12-28
+
+Checked on a live FileMaker Server 26.1.1.
+
+### Fixed
+
+- `fm_odata_create_related_record` always failed with error -1009. The server does not
+  create through a relationship, so the record is now created in the related table and
+  linked, and deleted again if linking fails.
+
+---
+
 ## [0.12.2] - 2026-12-27
 
 Checked on a live FileMaker Server 26.1.1, including webhook delivery to a local

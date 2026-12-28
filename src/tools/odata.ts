@@ -328,9 +328,9 @@ export const odataTools = [
   {
     name: "fm_odata_create_related_record",
     description:
-      "Create a record related to an existing record. The FileMaker relationship must allow record " +
-      "creation. If the server refuses (error -1009), create the record with fm_odata_create_record " +
-      "and connect it with fm_odata_link_records.",
+      "Create a record related to an existing record. If the server cannot create through the " +
+      "relationship (error -1009), the record is created in the related table and then linked; " +
+      "this takes several requests and is not atomic.",
     inputSchema: {
       type: "object",
       properties: {

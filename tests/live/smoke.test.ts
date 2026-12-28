@@ -65,6 +65,23 @@ live('live smoke test', () => {
     expect(await call('get_record', { table: child, recordId: childId })).toContain(`${marker}-updated`);
   });
 
+  test('reads single fields, including one named like a table', async () => {
+    expect(await call('get_field_value', { table: parent, recordId: parentId, field: parentField })).toBe(marker);
+    // In the sample schema 'email' is both a contact field and a table.
+    await call('update_record', { table: parent, recordId: parentId, data: { [child]: marker } });
+    expect(await call('get_field_value', { table: parent, recordId: parentId, field: child })).toBe(marker);
+  });
+
+  test('creates a related record', async () => {
+    const relation = { table: parent, recordId: parentId, related: child };
+    const id = recordId(await call('create_related_record', { ...relation, data: { [childField]: `${marker}-related` } }));
+    try {
+      expect(await call('get_related_records', relation)).toContain(`${marker}-related`);
+    } finally {
+      await call('delete_record', { table: child, recordId: id });
+    }
+  });
+
   test('cross joins the two tables', async () => {
     const rows = await call('crossjoin', {
       tables: [parent, child],

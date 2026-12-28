@@ -252,7 +252,7 @@
 - [x] Webhooks, with changes behind `FM_ALLOW_WEBHOOKS` (v0.12.0)
 - [x] CI test job with `npm audit --audit-level=high`
 - [x] Opt-in live smoke test (`npm run test:live`)
-- [ ] `fm_odata_create_related_record` verified against a relationship that allows creation
+- [x] `fm_odata_create_related_record` verified live, by create-and-link (v0.12.3)
 - [x] Successful webhook delivery verified against a reachable endpoint (v0.12.2)
 - [ ] Version, tag and publish
 
