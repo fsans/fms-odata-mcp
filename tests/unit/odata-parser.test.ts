@@ -770,6 +770,12 @@ describe('ODataParser', () => {
       expect([a, b].join(' and ')).toBe('cast(StartDate,Edm.Int64) and cast(Name,Edm.String)');
     });
 
+    test('double-quotes field names with spaces or non-ASCII characters', () => {
+      expect(ODataParser.buildCastExpression('some value', 'String')).toBe('cast("some value",Edm.String)');
+      expect(ODataParser.buildCastExpression('位置', 'String')).toBe('cast("位置",Edm.String)');
+      expect(ODataParser.buildCastExpression('"some value"', 'String')).toBe('cast("some value",Edm.String)');
+    });
+
     test('builds a $compute assignment with a generated alias', () => {
       expect(ODataParser.buildCastComputeExpression('first_name', 'String', 'first_name_String'))
         .toBe('cast(first_name,Edm.String) as first_name_String');

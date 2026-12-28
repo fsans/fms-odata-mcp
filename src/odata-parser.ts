@@ -390,17 +390,13 @@ export class ODataParser {
     groupBy?: string[],
     filter?: string
   ): string {
-    // Names containing spaces or non-ASCII characters must be double-quoted
-    const quote = (name: string) =>
-      !name.startsWith('"') && /\s|[^\x00-\x7F]/.test(name) ? `"${name}"` : name;
-
     // Build aggregate clause
     let aggregateClause = "";
     if (aggregation) {
       if (aggregation.method === "count") {
         aggregateClause = `aggregate($count as ${aggregation.alias})`;
       } else {
-        const field = quote(aggregation.field ?? aggregation.alias);
+        const field = this.quoteName(aggregation.field ?? aggregation.alias);
         aggregateClause = `aggregate(${field} with ${aggregation.method} as ${aggregation.alias})`;
       }
     } else {
@@ -410,7 +406,7 @@ export class ODataParser {
     // Wrap in groupby if groupBy fields are provided
     let expression: string;
     if (groupBy && groupBy.length > 0) {
-      const groupFields = groupBy.map(quote).join(",");
+      const groupFields = groupBy.map((name) => this.quoteName(name)).join(",");
       expression = `groupby((${groupFields}),${aggregateClause})`;
     } else {
       expression = aggregateClause;
@@ -520,7 +516,12 @@ export class ODataParser {
    */
   static buildCastExpression(field: string, targetType: string): string {
     const type = targetType.startsWith("Edm.") ? targetType : `Edm.${targetType}`;
-    return `cast(${field},${type})`;
+    return `cast(${this.quoteName(field)},${type})`;
+  }
+
+  /** Names containing spaces or non-ASCII characters must be double-quoted. */
+  private static quoteName(name: string): string {
+    return !name.startsWith('"') && /\s|[^\x00-\x7F]/.test(name) ? `"${name}"` : name;
   }
 
   /**

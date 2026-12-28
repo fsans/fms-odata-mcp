@@ -38,6 +38,7 @@ export interface ODataResponse<T = any> {
   "@odata.count"?: number;
   "@count"?: number;
   "@odata.nextLink"?: string;
+  "@nextLink"?: string;
   value: T[];
 }
 
@@ -235,6 +236,11 @@ export function quoteIdField(expression: string): string {
     /('(?:[^']|'')*'|"(?:[^"\\]|\\.)*")|(?<![\p{L}\p{N}_"@.:])(?<!\bas\s+)id(?![\p{L}\p{N}_"(@.:])/giu,
     (match, quoted) => (quoted ? match : `"${match}"`)
   );
+}
+
+/** The next-page link: FileMaker Server 26 names it `@nextLink`, older servers `@odata.nextLink`. */
+export function nextLinkOf(response: any): string | undefined {
+  return response?.["@nextLink"] ?? response?.["@odata.nextLink"];
 }
 
 /** One OData key literal: a number or a single-quoted string with doubled apostrophes. */
@@ -891,48 +897,38 @@ export class ODataClient {
     });
     pagesFetched++;
 
-    let nextLink: string | undefined = response.data["@odata.nextLink"];
+    let nextLink = nextLinkOf(response.data);
     allRecords.push(...(response.data.value || []));
+    // Records received for the current $top window.
+    let windowCount = allRecords.length;
 
-    // Follow @odata.nextLink (Approach A) — server-driven paging
-    while (nextLink && allRecords.length < effectiveMax) {
-      const fullUrl = resolveSameOriginHttpUrl(
-        nextLink,
-        this.baseUrl,
-        "@odata.nextLink"
-      );
+    while (allRecords.length < effectiveMax) {
+      let url: string;
+      if (nextLink) {
+        url = resolveSameOriginHttpUrl(nextLink, this.baseUrl, "@odata.nextLink");
+      } else if (windowCount === pageSize) {
+        // Exactly a full $top window: more records may follow it. A nextLink chain
+        // that ran past pageSize covered the whole result instead.
+        url = this.buildUrl(table, { ...options, top: pageSize, skip: allRecords.length });
+        windowCount = 0;
+      } else {
+        break;
+      }
 
-      logger.debug(`queryAllRecords: following nextLink (page ${pagesFetched + 1})`);
-      response = await this.axiosInstance.get<ODataResponse<T>>(fullUrl, {
+      logger.debug(`queryAllRecords: page ${pagesFetched + 1}`);
+      response = await this.axiosInstance.get<ODataResponse<T>>(url, {
         headers: { Prefer: `odata.maxpagesize=${pageSize}` },
       });
       pagesFetched++;
-      allRecords.push(...(response.data.value || []));
-      nextLink = response.data["@odata.nextLink"];
+      const pageRecords = response.data.value || [];
+      if (pageRecords.length === 0) break;
+      allRecords.push(...pageRecords);
+      windowCount += pageRecords.length;
+      nextLink = nextLinkOf(response.data);
     }
 
-    // Fallback: $skip-based pagination (Approach B) when no @odata.nextLink
-    // and the first page was full (more records likely exist)
-    if (!nextLink && allRecords.length === pageSize && allRecords.length < effectiveMax) {
-      logger.debug(`queryAllRecords: no @odata.nextLink, falling back to $skip pagination`);
-      let skip = pageSize;
-
-      while (allRecords.length < effectiveMax) {
-        const pageUrl = this.buildUrl(table, { ...options, top: pageSize, skip });
-        logger.debug(`queryAllRecords: $skip page (skip=${skip})`);
-        response = await this.axiosInstance.get<ODataResponse<T>>(pageUrl, {
-          headers: { Prefer: `odata.maxpagesize=${pageSize}` },
-        });
-        pagesFetched++;
-        const pageRecords = response.data.value || [];
-
-        if (pageRecords.length === 0) break; // no more records
-        allRecords.push(...pageRecords);
-
-        if (pageRecords.length < pageSize) break; // last page
-        skip += pageSize;
-      }
-    }
+    // Stopping at the cap with a next page pending also leaves records behind.
+    truncated = !!nextLink && allRecords.length >= effectiveMax;
 
     // Truncate if we exceeded maxRecords
     if (allRecords.length > effectiveMax) {

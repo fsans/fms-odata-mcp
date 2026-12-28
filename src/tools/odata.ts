@@ -6,6 +6,7 @@ import { featureWarning, isFeatureSupported } from "../fm-version.js";
 import {
   SUPPORTED_CONTAINER_TYPES,
   normalizeAndValidateBase64,
+  nextLinkOf,
 } from "../odata-client.js";
 import type { ODataClient, ScriptResult } from "../odata-client.js";
 
@@ -1538,7 +1539,7 @@ async function handleAggregate(client: any, args: any) {
   });
   const records: Record<string, any>[] = fetchResponse.value ?? [];
   const recordCount = records.length;
-  const truncated = recordCount >= CAP || !!fetchResponse["@odata.nextLink"];
+  const truncated = recordCount >= CAP || !!nextLinkOf(fetchResponse);
 
   // Record keys carry no identifier quotes
   const unquote = (name: string) => name.replace(/^"(.*)"$/, "$1");

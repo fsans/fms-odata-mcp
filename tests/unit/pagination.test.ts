@@ -94,6 +94,41 @@ describe('ODataClient queryAllRecords', () => {
     expect(mockAxiosInstance.get).toHaveBeenCalledTimes(3);
   });
 
+  describe('OData 4.01 @nextLink, as sent by FileMaker Server 26', () => {
+    const base = 'https://test-server.com/fmi/odata/v4/TestDB/contact';
+    const page = (ids: number[], next?: string) => ({
+      data: { value: ids.map((id) => ({ id })), ...(next ? { '@nextLink': `${base}?${next}` } : {}) },
+    });
+    const ids = async (pageSize: number, max = 10000) => {
+      const result = await client.queryAllRecords<any>('contact', {}, pageSize, max);
+      return { ...result.summary, ids: result.records.map((r) => r.id) };
+    };
+
+    test('is followed when the server pages below the requested size', async () => {
+      mockAxiosInstance.get
+        .mockResolvedValueOnce(page([1, 2], '$skiptoken=2'))
+        .mockResolvedValueOnce(page([3]));
+      expect((await ids(100)).ids).toEqual([1, 2, 3]);
+    });
+
+    test('is followed within a $skip window, then paging continues', async () => {
+      mockAxiosInstance.get
+        .mockResolvedValueOnce(page([1, 2], 'a'))
+        .mockResolvedValueOnce(page([3, 4]))
+        .mockResolvedValueOnce(page([5, 6], 'b'))
+        .mockResolvedValueOnce(page([7, 8]))
+        .mockResolvedValueOnce(page([9]));
+      expect((await ids(4)).ids).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      expect(mockAxiosInstance.get.mock.calls[2][0]).toContain('$skip=4');
+      expect(mockAxiosInstance.get.mock.calls[4][0]).toContain('$skip=8');
+    });
+
+    test('reports truncation when maxRecords stops before the last page', async () => {
+      mockAxiosInstance.get.mockResolvedValueOnce(page([1, 2], 'a'));
+      expect(await ids(100, 2)).toMatchObject({ ids: [1, 2], truncated: true });
+    });
+  });
+
   test('truncates at maxRecords', async () => {
     // 3 pages of 2 records each, maxRecords=3
     mockAxiosInstance.get.mockResolvedValueOnce({

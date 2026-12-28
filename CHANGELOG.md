@@ -7,6 +7,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.12.8] - 2026-12-28
+
+Checked on a live FileMaker Server 26.1.1.
+
+### Fixed
+
+- `fm_odata_query_all_records` could return only the first page and report no truncation,
+  because FileMaker Server 26 names the next-page link `@nextLink`, not `@odata.nextLink`.
+  Both forms are now followed, and stopping at `maxRecords` with a page pending is
+  reported as truncated.
+- `fm_odata_cast` did not quote field names containing spaces or non-ASCII characters.
+
+---
+
 ## [0.12.7] - 2026-12-28
 
 Checked on a live FileMaker Server 26.1.1.

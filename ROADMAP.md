@@ -303,8 +303,7 @@ Migration to SDK v2 and the newer MCP specification, starting from the `v1.0.0` 
 
 ### Explicitly unsupported by FileMaker OData (do NOT plan)
 
-- `$search`, lambda operators (`any`/`all`), `id`-field filtering
-  (internal `id` is reserved — use `row_id`/`uuid` or `fm_odata_get_record`),
+- `$search`, lambda operators (`any`/`all`),
   `Prefer: return=representation` (ignored server-side), delta/sync tokens.
 
 ---
