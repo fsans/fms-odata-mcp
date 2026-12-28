@@ -199,6 +199,10 @@ export const odataTools = [
           type: "boolean",
           description: "Include total count of matching records",
         },
+        compute: {
+          type: "string",
+          description: "OData $compute expression for computed fields, for example from fm_odata_cast select context",
+        },
         ...connectionParam,
       },
       required: ["table"],
@@ -372,8 +376,8 @@ export const odataTools = [
   {
     name: "fm_odata_cast",
     description:
-      "Build OData type-cast property path expressions (requires FileMaker Server v21.1 / FileMaker 2024 or later). " +
-      "Returns the cast expression(s) ready to use in $select or $filter of fm_odata_query_records. " +
+      "Build OData type-cast expressions (requires FileMaker Server v21.1 / FileMaker 2024 or later). " +
+      "Returns expressions ready to use in the compute or filter parameters of fm_odata_query_records and fm_odata_query_all_records. " +
       "Casting tells the server to return a field value in a specific EDM primitive type, " +
       "avoiding the need for client-side conversion. " +
       "Call fm_odata_get_server_version first to verify your server supports this feature. " +
@@ -416,8 +420,8 @@ export const odataTools = [
           enum: ["select", "filter"],
           description:
             "Where the cast expression will be used. " +
-            "'select' joins multiple casts with commas for use in $select. " +
-            "'filter' returns individual cast paths to embed in a $filter expression. " +
+            "'select' returns comma-separated $compute assignments with generated aliases. " +
+            "'filter' returns individual cast() expressions to embed in a $filter expression. " +
             "Defaults to 'select'.",
         },
       },
@@ -626,6 +630,10 @@ export const odataTools = [
         expand: {
           type: "string",
           description: "Related records to expand. Nested $expand and $count=true inside $expand require FileMaker Server 26.1.1+.",
+        },
+        compute: {
+          type: "string",
+          description: "OData $compute expression for computed fields, for example from fm_odata_cast select context",
         },
         pageSize: {
           type: "number",
@@ -1292,6 +1300,7 @@ async function handleQueryRecords(client: any, args: any) {
     skip: args.skip,
     expand: args.expand,
     count: args.count,
+    compute: args.compute,
   });
 
   const summary = ODataParser.createQuerySummary(response);
@@ -1396,24 +1405,43 @@ async function handleCast(args: any) {
   // Advisory version notice (best-effort — never blocks the expression)
   const advisory = await getAdvisoryNotice(args, "cast");
 
-  const castExpressions: string[] = (fields as Array<{ field: string; type: string }>).map(
+  const castFields = fields as Array<{ field: string; type: string }>;
+  const castExpressions: string[] = castFields.map(
     ({ field, type }) => ODataParser.buildCastExpression(field, type)
   );
 
   let result: string;
   let usage: string;
+  let computedFields: Array<{ field: string; type: string; alias: string }> | undefined;
 
   if (context === "filter") {
     result = castExpressions.join("\n");
     usage =
-      "Use each cast path inside a $filter expression, e.g.:\n" +
+      "Use each cast expression inside a $filter expression, e.g.:\n" +
       castExpressions.map((e) => `  $filter=${e} eq <value>`).join("\n");
   } else {
-    result = castExpressions.join(",");
-    usage = `Use as: $select=${result}`;
+    const usedAliases = new Set<string>();
+    computedFields = castFields.map(({ field, type }) => {
+      const baseAlias = ODataParser.buildCastAlias(field, type);
+      let alias = baseAlias;
+      let suffix = 2;
+      while (usedAliases.has(alias)) alias = `${baseAlias}_${suffix++}`;
+      usedAliases.add(alias);
+      return { field, type, alias };
+    });
+    result = computedFields
+      .map(({ field, type, alias }) => ODataParser.buildCastComputeExpression(field, type, alias))
+      .join(",");
+    usage =
+      "Pass this value as the compute parameter of fm_odata_query_records or fm_odata_query_all_records. " +
+      "The generated aliases are returned as computed fields; include original fields in select when needed.";
   }
 
-  const body = JSON.stringify({ castExpression: result, usage }, null, 2);
+  const body = JSON.stringify(
+    { castExpression: result, usage, ...(computedFields ? { computedFields } : {}) },
+    null,
+    2
+  );
 
   return {
     content: [
@@ -1548,6 +1576,7 @@ async function handleQueryAllRecords(client: any, args: any) {
   if (args.select) options.select = args.select;
   if (args.orderby) options.orderby = args.orderby;
   if (args.expand) options.expand = args.expand;
+  if (args.compute) options.compute = args.compute;
 
   const result = await client.queryAllRecords(
     args.table,

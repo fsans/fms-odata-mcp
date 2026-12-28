@@ -127,6 +127,14 @@ describe('OData URL building', () => {
       expect(selectIdx).toBeLessThan(orderbyIdx);
     });
 
+    test('$compute option quotes id and keeps OData syntax readable to FileMaker', async () => {
+      await client.queryRecords('contact', {
+        compute: 'cast(id,Edm.String) as id_String',
+      });
+      const url = getUrl();
+      expect(url).toContain('$compute=cast(%22id%22,Edm.String)%20as%20id_String');
+    });
+
     test('$apply option', async () => {
       await client.aggregateRecords('contact', 'aggregate($count as Total)');
       const url = getUrl();

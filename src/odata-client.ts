@@ -27,6 +27,8 @@ export interface ODataQueryOptions {
   skip?: number;
   expand?: string;
   count?: boolean;
+  /** OData $compute expression for computed properties */
+  compute?: string;
   /** OData $apply expression for server-side aggregation (FileMaker Server v22.0.1+ / FileMaker 2025+) */
   apply?: string;
 }
@@ -729,6 +731,7 @@ export class ODataClient {
       const add = (k: string, v: string) => parts.push(`${k}=${this.odataEncode(v)}`);
 
       if (options.apply) parts.push(`$apply=${this.encodeExpression(quoteIdField(options.apply))}`);
+      if (options.compute) add("$compute", quoteIdField(options.compute));
       if (options.filter) add("$filter", quoteIdField(this.normalizeFilter(options.filter)));
       if (options.select) add("$select", quoteIdField(options.select));
       if (options.orderby) add("$orderby", quoteIdField(options.orderby));

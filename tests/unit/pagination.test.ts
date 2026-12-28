@@ -51,6 +51,18 @@ describe('ODataClient queryAllRecords', () => {
     expect(mockAxiosInstance.get).toHaveBeenCalledTimes(1);
   });
 
+  test('passes $compute through to the first page URL', async () => {
+    mockAxiosInstance.get.mockResolvedValue({
+      data: { value: [] },
+      status: 200,
+    });
+
+    await client.queryAllRecords('contact', { compute: 'cast(id,Edm.String) as id_String' }, 100, 10000);
+
+    const url = mockAxiosInstance.get.mock.calls[0][0];
+    expect(url).toContain('$compute=cast(%22id%22,Edm.String)%20as%20id_String');
+  });
+
   test('follows @odata.nextLink across multiple pages', async () => {
     // Page 1: 2 records + nextLink
     mockAxiosInstance.get.mockResolvedValueOnce({

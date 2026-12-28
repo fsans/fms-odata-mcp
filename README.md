@@ -487,13 +487,14 @@ Count open cases per user:
 **`fm_odata_cast`** — server-side type coercion (FileMaker Server v21.1+ / FileMaker 2024):
 
 ```text
-Return StartDate as a number for arithmetic:
+Return StartDate as a computed numeric field:
   fields=[{field:"StartDate", type:"Int64"}], context="select"
-  → use result as $select value in fm_odata_query_records
+  → pass castExpression as the compute parameter of fm_odata_query_records
+     or fm_odata_query_all_records; the response contains the generated alias
 
 Cast Amount to String for text comparison in a filter:
   fields=[{field:"Amount", type:"String"}], context="filter"
-  → embed result in a $filter expression: Amount/Edm.String eq '100'
+  → embed result in a $filter expression: cast(Amount,Edm.String) eq '100'
 ```
 
 **`fm_odata_build_filter`** — parameterized filter builder (FileMaker Server v21.1+ / FileMaker 2024):

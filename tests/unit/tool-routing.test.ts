@@ -78,10 +78,10 @@ describe("handleToolCall routing", () => {
     });
     expect(result.isError).toBeUndefined();
     const parsed = JSON.parse(result.content?.[0]?.text ?? "{}");
-    expect(parsed.castExpression).toBe("StartDate/Edm.Int64");
+    expect(parsed.castExpression).toBe("cast(StartDate,Edm.Int64) as StartDate_Int64");
   });
 
-  test("fm_odata_cast with multiple fields joins them with commas for select context", async () => {
+  test("fm_odata_cast with multiple fields joins $compute assignments with commas for select context", async () => {
     const result: any = await handleToolCall("fm_odata_cast", {
       fields: [
         { field: "StartDate", type: "Int64" },
@@ -90,7 +90,31 @@ describe("handleToolCall routing", () => {
       context: "select",
     });
     const parsed = JSON.parse(result.content?.[0]?.text ?? "{}");
-    expect(parsed.castExpression).toBe("StartDate/Edm.Int64,Amount/Edm.Decimal");
+    expect(parsed.castExpression).toBe("cast(StartDate,Edm.Int64) as StartDate_Int64,cast(Amount,Edm.Decimal) as Amount_Decimal");
+  });
+
+  test("fm_odata_cast select context returns $compute assignments and aliases", async () => {
+    const result: any = await handleToolCall("fm_odata_cast", {
+      fields: [{ field: "first_name", type: "String" }],
+      context: "select",
+    });
+    const parsed = JSON.parse(result.content?.[0]?.text ?? "{}");
+    expect(parsed.castExpression).toBe("cast(first_name,Edm.String) as first_name_String");
+    expect(parsed.computedFields).toEqual([{ field: "first_name", type: "String", alias: "first_name_String" }]);
+    expect(parsed.usage).toContain("compute");
+  });
+
+  test("fm_odata_cast deduplicates generated aliases", async () => {
+    const result: any = await handleToolCall("fm_odata_cast", {
+      fields: [
+        { field: "Amount", type: "String" },
+        { field: "Amount", type: "String" },
+      ],
+      context: "select",
+    });
+    const parsed = JSON.parse(result.content?.[0]?.text ?? "{}");
+    expect(parsed.computedFields.map((f: any) => f.alias)).toEqual(["Amount_String", "Amount_String_2"]);
+    expect(parsed.castExpression).toBe("cast(Amount,Edm.String) as Amount_String,cast(Amount,Edm.String) as Amount_String_2");
   });
 
   test("fm_odata_cast with filter context returns newline-separated expressions", async () => {
@@ -102,7 +126,7 @@ describe("handleToolCall routing", () => {
       context: "filter",
     });
     const parsed = JSON.parse(result.content?.[0]?.text ?? "{}");
-    expect(parsed.castExpression).toBe("Amount/Edm.String\nStatus/Edm.Int32");
+    expect(parsed.castExpression).toBe("cast(Amount,Edm.String)\ncast(Status,Edm.Int32)");
   });
 
   // Multi-session tool routing assertions

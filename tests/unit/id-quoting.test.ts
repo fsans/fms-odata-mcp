@@ -12,6 +12,7 @@ describe('quoting of the id field', () => {
     ['contact/id eq email/contact_id', 'contact/"id" eq email/contact_id'],
     ['email($select=id,type)', 'email($select="id",type)'],
     ['aggregate(id with max as top)', 'aggregate("id" with max as top)'],
+    ['cast(id,Edm.String) as id_String', 'cast("id",Edm.String) as id_String'],
   ])('%s', (input, expected) => {
     expect(quoteIdField(input)).toBe(expected);
   });

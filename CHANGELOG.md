@@ -7,6 +7,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.12.7] - 2026-12-28
+
+Checked on a live FileMaker Server 26.1.1.
+
+### Fixed
+
+- `fm_odata_cast` produced `Field/Edm.Type` fragments and told callers to use them in
+  collection `$select` queries, which FileMaker rejects. Filter output now uses
+  `cast(field,Edm.Type)` and select output now produces `$compute` assignments with
+  generated aliases.
+
+### Added
+
+- Optional `compute` parameter on `fm_odata_query_records` and
+  `fm_odata_query_all_records` for server-side computed fields.
+
 ## [0.12.6] - 2026-12-28
 
 Checked on a live FileMaker Server 26.1.1.

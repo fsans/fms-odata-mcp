@@ -85,7 +85,7 @@
 ### v0.4.0 — FileMaker 2025 / 2024+ Expression Builders
 
 - **`fm_odata_aggregate`** — Server-side `$apply` aggregation (FM v22.0.1+ / FM 2025)
-- **`fm_odata_cast`** — Type coercion via `Field/Edm.Type` paths (FM v21.1+ / FM 2024)
+- **`fm_odata_cast`** — Type coercion via `cast()` filters and `$compute` assignments (FM v21.1+ / FM 2024)
 - **`fm_odata_build_filter`** — Parameterized `$filter` via `@alias` (FM v21.1+ / FM 2024)
 - **Lambda operators `any`/`all`** — Explicitly **not implemented** (unsupported by FileMaker Server)
 
@@ -303,7 +303,7 @@ Migration to SDK v2 and the newer MCP specification, starting from the `v1.0.0` 
 
 ### Explicitly unsupported by FileMaker OData (do NOT plan)
 
-- `$search`, `$compute`, lambda operators (`any`/`all`), `id`-field filtering
+- `$search`, lambda operators (`any`/`all`), `id`-field filtering
   (internal `id` is reserved — use `row_id`/`uuid` or `fm_odata_get_record`),
   `Prefer: return=representation` (ignored server-side), delta/sync tokens.
 
