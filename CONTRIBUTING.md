@@ -286,14 +286,17 @@ For more detailed information, see:
 
 ## Release Process
 
-1. Update version in `package.json` and `package-lock.json`
+1. Update the version in `package.json` and `package-lock.json`
 2. Update `CHANGELOG.md`, `ROADMAP.md`, and any affected user documentation
-3. Run all tests: `npm test && npm run test:coverage`
-4. Build: `npm run build`
-5. Test package: `npm pack` and inspect contents
-6. Publish: `npm publish`
-7. Tag release: `git tag -a v1.0.0 -m "Release v1.0.0"`
-8. Push: `git push origin master --tags`
+3. Merge into `master` once CI passes
+4. Tag the release and push that tag only: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`, then
+   `git push origin vX.Y.Z`. Do not use `--tags`: every pushed `v*` tag publishes a Docker image.
+5. From a fresh clone of the tag, build and check the package:
+   `npm ci && npm run build && npm test && npm pack --dry-run`
+6. Confirm the file list includes `dist/`, then `npm publish`
+
+Run `npm run build` yourself. With `ignore-scripts=true` in `.npmrc`, `npm publish` skips
+`prepublishOnly` and would publish a package without `dist/`.
 
 ## Getting Help
 
