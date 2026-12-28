@@ -1,6 +1,7 @@
 import { connectionManager } from "../connection.js";
 import { ODataParser } from "../odata-parser.js";
 import { logger } from "../logger.js";
+import { getConfig } from "../config.js";
 import { featureWarning, isFeatureSupported } from "../fm-version.js";
 import {
   SUPPORTED_CONTAINER_TYPES,
@@ -1533,7 +1534,6 @@ async function handleAggregate(client: any, args: any) {
 // ---------------------------------------------------------------------------
 
 async function handleQueryAllRecords(client: any, args: any) {
-  const { getConfig } = require("../config.js");
   const config = getConfig();
   // Server-wide cap from env var (default 10000). Tool param can lower it
   // but not raise it above the server cap. Hard maximum is 50000.
@@ -1694,7 +1694,6 @@ async function handleDeleteRecord(client: any, args: any) {
  * allows raising the cap for deployments that need it.
  */
 function getBatchMaxItems(): number {
-  const { getConfig } = require("../config.js");
   const config = getConfig();
   return config.filemaker.batchMaxItems ?? 100;
 }

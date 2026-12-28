@@ -7,6 +7,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.12.5] - 2026-12-28
+
+Checked on a live FileMaker Server 26.1.1.
+
+### Fixed
+
+- `fm_odata_query_all_records`, `fm_odata_create_records`, `fm_odata_update_records` and
+  `fm_odata_delete_records` failed in the built package with `require is not defined`.
+  This affects the releases from 0.9.0 to 0.9.8.
+- Batch delete sent a malformed `$batch` body and fell back to non-atomic parallel
+  deletes.
+
+---
+
 ## [0.12.4] - 2026-12-28
 
 Checked on a live FileMaker Server 26.1.1.

@@ -1350,6 +1350,7 @@ export class ODataClient {
       } else {
         lines.push("Content-Length: 0");
         lines.push(""); // blank line: end of HTTP headers
+        lines.push(""); // empty body: the CRLF before a boundary belongs to the boundary
       }
     }
 
