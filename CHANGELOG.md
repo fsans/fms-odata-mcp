@@ -7,6 +7,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [1.0.1] - 2026-12-28
+
+### Fixed
+
+- The `1.0.0` npm package was published without `dist/` and does not run. The source and the
+  Docker images were not affected. `1.0.1` contains the same code.
+- The release instructions now build the package explicitly and push only the release tag.
+
+---
+
 ## [1.0.0] - 2026-12-28
 
 First release with coverage of the FileMaker OData feature set, verified against
