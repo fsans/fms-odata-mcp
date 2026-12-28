@@ -559,6 +559,19 @@ describe('ODataParser', () => {
       expect(summary).toContain('100 total');
     });
 
+    test('should create summary with OData 4.01 @count', () => {
+      const response = {
+        '@context': 'test',
+        '@count': 100,
+        value: Array(10).fill({ id: 1 })
+      };
+
+      const summary = ODataParser.createQuerySummary(response);
+
+      expect(summary).toContain('10 record(s)');
+      expect(summary).toContain('100 total');
+    });
+
     test('should create summary without count', () => {
       const response = {
         '@odata.context': 'test',
@@ -607,6 +620,13 @@ describe('ODataParser', () => {
 
     test('preserves @odata.count when present', () => {
       const response: any = { '@odata.count': 90, value: [{ id: 1 }] };
+      const formatted = JSON.parse(ODataParser.formatQueryResponse(response));
+      expect(formatted.count).toBe(90);
+      expect(formatted.records).toEqual([{ id: 1 }]);
+    });
+
+    test('preserves OData 4.01 @count when present', () => {
+      const response: any = { '@count': 90, value: [{ id: 1 }] };
       const formatted = JSON.parse(ODataParser.formatQueryResponse(response));
       expect(formatted.count).toBe(90);
       expect(formatted.records).toEqual([{ id: 1 }]);

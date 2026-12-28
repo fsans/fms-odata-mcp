@@ -7,6 +7,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.12.6] - 2026-12-28
+
+Checked on a live FileMaker Server 26.1.1.
+
+### Fixed
+
+- Inline counts requested with `count: true` were omitted from query output because
+  FileMaker Server 26 returns the OData 4.01 `@count` annotation rather than the OData
+  4.0 `@odata.count` annotation. Both forms are now accepted.
+
 ## [0.12.5] - 2026-12-28
 
 Checked on a live FileMaker Server 26.1.1.

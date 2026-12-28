@@ -24,7 +24,8 @@ export class ODataParser {
    * Format query response with count information
    *
    * Tolerates responses where `value` is missing. OData collection responses
-   * normally have shape `{ value: [...], "@odata.count"?: n }`, but single-entity
+   * normally have shape `{ value: [...], "@odata.count"?: n }` (OData 4.0) or
+   * `{ value: [...], "@count"?: n }` (OData 4.01), but single-entity
    * responses are the bare entity object (no `value` wrapper). Reading
    * `response.value` unconditionally crashed the formatter with
    * "Cannot read properties of undefined (reading 'length')" via
@@ -42,7 +43,7 @@ export class ODataParser {
       : [];
 
     const result: any = {
-      count: r?.["@odata.count"],
+      count: r?.["@odata.count"] ?? r?.["@count"],
       records,
     };
 
@@ -328,7 +329,7 @@ export class ODataParser {
    */
   static createQuerySummary(response: ODataResponse): string {
     const r = response as any;
-    const count = r?.["@odata.count"];
+    const count = r?.["@odata.count"] ?? r?.["@count"];
     const recordsReturned: number = Array.isArray(r?.value)
       ? r.value.length
       : (r && typeof r === "object" && !("value" in r))

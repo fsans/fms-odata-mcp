@@ -34,6 +34,7 @@ export interface ODataQueryOptions {
 export interface ODataResponse<T = any> {
   "@odata.context": string;
   "@odata.count"?: number;
+  "@count"?: number;
   "@odata.nextLink"?: string;
   value: T[];
 }
