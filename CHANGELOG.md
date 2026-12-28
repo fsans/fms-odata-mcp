@@ -7,6 +7,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.12.4] - 2026-12-28
+
+Checked on a live FileMaker Server 26.1.1.
+
+### Fixed
+
+- Queries naming the `id` field failed with error -1002. It is now double-quoted
+  automatically in filter, select, orderby, expand and apply expressions, cross joins,
+  counts and webhook definitions. It was previously documented as impossible to filter on.
+
+---
+
 ## [0.12.3] - 2026-12-28
 
 Checked on a live FileMaker Server 26.1.1.

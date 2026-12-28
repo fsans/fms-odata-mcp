@@ -165,25 +165,20 @@ limits the response, not the records updated.
   Dify runs in Docker).
 - If Dify returns 403, check the SSRF proxy (Squid): port 3333 must be in the `Safe_ports` ACL in `squid.conf`.
 
-### Known FileMaker OData limitations — cannot filter on the `id` field
-**Affects**: `fm_odata_query_records`, `fm_odata_query_all_records`, `fm_odata_count_records`,
-`fm_odata_aggregate` — any tool that sends a `$filter` to FileMaker.
+### Known FileMaker OData limitations — the `id` field must be double-quoted
+**Affects**: every `$filter`, `$select`, `$orderby`, `$expand` and `$apply` expression, and the
+`select` and `filter` of a webhook.
 
-**Symptom**: Any comparison operator on the `id` field (`id eq N`, `id gt N`, `id lt N`,
-`id ge N`, `id le N`, `id ne N`) fails with `OData Error [-1002]: Error: syntax error in
-URL at: ' eq '` (or `gt`/`lt`/etc.). This is a FileMaker Server OData parser limitation:
-`id` is a reserved internal field and cannot be used in `$filter` expressions.
+**Symptom**: an unquoted `id` fails with `OData Error [-1002]: Error: syntax error in URL`
+(or `parse failure in URL`).
 
-**What DOES work**: Filtering on any other field works correctly, including:
-- String values with spaces: `company eq 'Digital Dreams'` ✅
-- Numeric fields: `row_id eq 1`, `update_unix_time gt 0` ✅
-- String functions: `contains(company, 'Digital')`, `startswith(company, 'Digital')` ✅
-- Compound filters on non-`id` fields ✅
+**Handling**: `quoteIdField` in `src/odata-client.ts` turns a bare `id` into `"id"` before the
+request is sent, including table-prefixed forms such as `contact/id`. String literals and names
+that are already quoted are not changed. Callers can write `id`. Comparisons with `eq`, `ne`,
+`gt`, `ge`, `lt` and `le`, plus `$select`, `$orderby` and `$apply`, were verified live on
+FileMaker Server 26.1.1.
 
-**Workaround for users**: Use `row_id`, `uuid`, or any business field instead of `id`
-for filtering. To find a record by its internal `id`, use `fm_odata_get_record` which
-takes the record ID directly (not via `$filter`).
+**Related**: in `$apply`, do not use `top` as an alias (`... with max as top` is a parse error).
 
-**This is NOT a code bug** — the `odataEncode()` function correctly encodes spaces as
-`%20` and FileMaker accepts this inside string literals. Verified live against
-FileMaker Server with the `Contacts` database.
+**Verified**: `odataEncode()` encodes spaces as `%20`, which FileMaker accepts inside string
+literals.

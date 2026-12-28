@@ -42,8 +42,7 @@ export const webhookWriteTools = [
   tool(
     "fm_odata_create_webhook",
     "Create a webhook that sends changed records of a table to a URL. This transmits database data " +
-      "to that URL, so only use a destination the user asked for. In select and filter, do not use " +
-      "the 'id' field unquoted.",
+      "to that URL, so only use a destination the user asked for.",
     {
       webhook: { type: "string", description: "Destination http(s) URL without embedded credentials" },
       tableName: { type: "string", description: "Table whose changes trigger the webhook" },

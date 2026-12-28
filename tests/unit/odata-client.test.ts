@@ -267,7 +267,7 @@ describe('ODataClient', () => {
 
       const url = mockAxiosInstance.get.mock.calls[0][0];
       // $select must be literal (not %24select) and commas literal (not %2C).
-      expect(url).toContain('$select=id,name');
+      expect(url).toContain('$select=%22id%22,name');
     });
   });
 
@@ -367,7 +367,7 @@ describe('ODataClient', () => {
       mockAxiosInstance.get.mockResolvedValue({ data: { value: [] } });
       await client.queryRecords('contacts', { select: 'id,name,email' });
       const url = mockAxiosInstance.get.mock.calls[0][0];
-      expect(url).toContain('$select=id,name,email');
+      expect(url).toContain('$select=%22id%22,name,email');
       expect(url).not.toContain('%2C');
     });
 
@@ -383,7 +383,7 @@ describe('ODataClient', () => {
       });
       const url = mockAxiosInstance.get.mock.calls[0][0];
       expect(url).toContain('$filter=active%20eq%20true');
-      expect(url).toContain('$select=id,name');
+      expect(url).toContain('$select=%22id%22,name');
       expect(url).toContain('$orderby=name%20asc');
       expect(url).toContain('$top=5');
       expect(url).toContain('$skip=10');

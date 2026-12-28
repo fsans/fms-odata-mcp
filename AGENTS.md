@@ -14,9 +14,9 @@ When starting always read first the CLAUDE.md file
 
 ## Never forget — known FileMaker OData limitations
 
-- **Cannot filter on the internal `id` field**: FileMaker's OData parser rejects any
-  comparison operator on the reserved `id` field (`id eq`, `id gt`, `id lt`, `id ge`,
-  `id le`, `id ne`) with error -1002 "syntax error in URL at: ' eq '". This is a
-  FileMaker Server limitation, not a bug in this codebase. Use other fields (e.g.
-  `row_id`, `uuid`) or functions like `contains()`/`startswith()` on text fields
-  instead. See the "Known FileMaker OData limitations" section in CLAUDE.md.
+- **The `id` field must be double-quoted**: FileMaker's OData parser rejects an
+  unquoted `id` in query expressions (`id eq 3`, `$select=id`) with error -1002,
+  but accepts `"id" eq 3`. The client quotes it automatically (`quoteIdField` in
+  `src/odata-client.ts`), so callers can write `id`. Any new request that sends a
+  filter, select, orderby, expand or apply expression must pass it through that
+  function. See "Known FileMaker OData limitations" in CLAUDE.md.

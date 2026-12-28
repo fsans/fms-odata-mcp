@@ -280,7 +280,7 @@ export const odataTools = [
       "(e.g. 'contact($select=first_name),email($select=address)'): without $expand FileMaker documents that " +
       "only record references are returned (26.1.1 instead returns all fields merged). " +
       "Fields are prefixed with the table name in filter and orderby (e.g. 'contact/email eq people/email'). " +
-      "Every table used in filter must also be listed in expand. Do not select the 'id' field unquoted. " +
+      "Every table used in filter must also be listed in expand. " +
       "Rows are flat: same-named fields from different tables appear as repeated JSON keys in table order. " +
       "$orderby and $apply work reliably only on FileMaker Server 26.1.1+.",
     inputSchema: {

@@ -553,6 +553,12 @@ expand: "contact($select=first_name),email($select=address)"
   table order, so the response text is passed through unparsed.
 - `top` defaults to 100. `apply` and `orderby` need FileMaker Server 26.1.1+.
 
+## The `id` field
+
+FileMaker rejects an unquoted `id` in query expressions. The server adds the quotes for you, so
+`id gt 10`, `select: "id,name"` and `orderby: "id desc"` work as written. If you call FileMaker
+OData yourself, write `"id"`. In `apply`, avoid `top` as an alias name.
+
 ## Record keys
 
 `recordId` is the primary key value shown in a record's `@id`, not the FileMaker ROWID. Tables
@@ -584,7 +590,6 @@ to leak data. The tools that create, invoke or delete webhooks are hidden and re
   them with `$select=ROWID`.
 - Delete tools require `confirm: true`. Before FileMaker Server 26.1.1,
   `fm_odata_delete_all_webhooks` deletes webhooks one by one.
-- In `select` and `filter`, the reserved `id` field must not be used unquoted.
 
 ## Container Fields
 

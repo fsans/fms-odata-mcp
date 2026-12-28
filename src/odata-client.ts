@@ -223,6 +223,17 @@ export function detectContainerMimeFromBytes(buf: Buffer): string | null {
   return null;
 }
 
+/**
+ * Double-quote the field name `id`, which FileMaker rejects unquoted in query
+ * expressions. String literals and already-quoted names are left alone.
+ */
+export function quoteIdField(expression: string): string {
+  return expression.replace(
+    /('(?:[^']|'')*'|"(?:[^"\\]|\\.)*")|(?<![\p{L}\p{N}_"@.:])(?<!\bas\s+)id(?![\p{L}\p{N}_"(@.:])/giu,
+    (match, quoted) => (quoted ? match : `"${match}"`)
+  );
+}
+
 /** One OData key literal: a number or a single-quoted string with doubled apostrophes. */
 const KEY_LITERAL = String.raw`(?:-?\d+(?:\.\d+)?|'(?:[^']|'')*')`;
 const COMPOUND_KEY = new RegExp(`^${KEY_LITERAL}(?:,${KEY_LITERAL})+$`);
@@ -716,13 +727,13 @@ export class ODataClient {
       const parts: string[] = [];
       const add = (k: string, v: string) => parts.push(`${k}=${this.odataEncode(v)}`);
 
-      if (options.apply) parts.push(`$apply=${this.encodeExpression(options.apply)}`);
-      if (options.filter) add("$filter", this.normalizeFilter(options.filter));
-      if (options.select) add("$select", options.select);
-      if (options.orderby) add("$orderby", options.orderby);
+      if (options.apply) parts.push(`$apply=${this.encodeExpression(quoteIdField(options.apply))}`);
+      if (options.filter) add("$filter", quoteIdField(this.normalizeFilter(options.filter)));
+      if (options.select) add("$select", quoteIdField(options.select));
+      if (options.orderby) add("$orderby", quoteIdField(options.orderby));
       if (options.top !== undefined) parts.push(`$top=${options.top}`);
       if (options.skip !== undefined) parts.push(`$skip=${options.skip}`);
-      if (options.expand) parts.push(`$expand=${this.encodeExpression(options.expand)}`);
+      if (options.expand) parts.push(`$expand=${this.encodeExpression(quoteIdField(options.expand))}`);
       if (options.count) parts.push(`$count=true`);
 
       if (parts.length) {
@@ -763,12 +774,12 @@ export class ODataClient {
       throw new Error("crossjoin requires at least two tables");
     }
     const parts: string[] = [];
-    if (options.apply) parts.push(`$apply=${this.encodeExpression(options.apply)}`);
-    if (options.filter) parts.push(`$filter=${this.odataEncode(options.filter)}`);
-    if (options.orderby) parts.push(`$orderby=${this.odataEncode(options.orderby)}`);
+    if (options.apply) parts.push(`$apply=${this.encodeExpression(quoteIdField(options.apply))}`);
+    if (options.filter) parts.push(`$filter=${this.odataEncode(quoteIdField(options.filter))}`);
+    if (options.orderby) parts.push(`$orderby=${this.odataEncode(quoteIdField(options.orderby))}`);
     if (options.top !== undefined) parts.push(`$top=${options.top}`);
     if (options.skip !== undefined) parts.push(`$skip=${options.skip}`);
-    if (options.expand) parts.push(`$expand=${this.encodeExpression(options.expand)}`);
+    if (options.expand) parts.push(`$expand=${this.encodeExpression(quoteIdField(options.expand))}`);
     if (options.count) parts.push(`$count=true`);
 
     let url = `${this.baseUrl}/$crossjoin(${tables.map((t) => this.tableSegment(t)).join(",")})`;
@@ -1490,7 +1501,7 @@ export class ODataClient {
   async countRecords(table: string, filter?: string): Promise<number> {
     let url = `${this.baseUrl}/${table}/$count`;
     if (filter) {
-      url += `?$filter=${this.odataEncode(this.normalizeFilter(filter))}`;
+      url += `?$filter=${this.odataEncode(quoteIdField(this.normalizeFilter(filter)))}`;
     }
     logger.debug(`Counting records: ${url}`);
     const response = await this.axiosInstance.get<number>(url);
@@ -1582,7 +1593,12 @@ export class ODataClient {
   }
 
   async addWebhook(definition: Record<string, unknown>): Promise<any> {
-    const response = await this.axiosInstance.post(`${this.baseUrl}/Webhook.Add`, definition);
+    const body = { ...definition };
+    for (const option of ["select", "filter"]) {
+      const value = body[option];
+      if (typeof value === "string") body[option] = quoteIdField(value);
+    }
+    const response = await this.axiosInstance.post(`${this.baseUrl}/Webhook.Add`, body);
     return response.data;
   }
 
