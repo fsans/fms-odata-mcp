@@ -267,6 +267,8 @@ describe('ODataClient batch operations', () => {
       const result = await client.batchDeleteRecords('contact', ['1', '2'], 'batch');
 
       expect(mockAxiosInstance.post).toHaveBeenCalledTimes(1);
+      // Each body-less request must end its headers with an empty line of its own.
+      expect(mockAxiosInstance.post.mock.calls[0][1].match(/HTTP\/1\.1\r\nContent-Type: application\/json\r\nContent-Length: 0\r\n\r\n\r\n--changeset_/g)).toHaveLength(2);
       expect(result.summary.strategy).toBe('batch');
       expect(result.summary.succeeded).toBe(2);
     });

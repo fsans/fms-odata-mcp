@@ -23,6 +23,7 @@ npm run dev            # Build then run
 npm test               # Run unit tests (tests/unit/**/*.test.ts)
 npm run test:watch     # Watch mode
 npm run test:coverage  # With coverage report
+npm run test:live      # Live smoke test; needs FM_LIVE_* and a throwaway database
 
 # Docker (convenience script — handles BOM stripping, build, and restart)
 ./start.sh             # Build image and start HTTP container from .env
@@ -64,15 +65,18 @@ FileMaker Server OData 4.01 API
 - `http` — binds on `MCP_PORT` (default 3333)
 - `https` — binds on `MCP_PORT` (default 3443); requires `MCP_CERT_PATH` / `MCP_KEY_PATH`
 
-**42 MCP tools** in four categories (36 standard + 6 optional schema editing when `FM_ALLOW_SCHEMA_EDITS=true`):
-- `src/tools/odata.ts` — 23 tools for OData operations (list tables, describe_table, query/get/create/update/delete
+**54 MCP tools** (44 standard + 4 webhook when `FM_ALLOW_WEBHOOKS=true` + 6 schema editing when `FM_ALLOW_SCHEMA_EDITS=true`):
+- `src/tools/odata.ts` — 29 tools for OData operations (list tables, describe_table, query/get/create/update/delete
   records, query_all_records, metadata, count, service doc, aggregate, cast, build_filter, run_script, list_scripts,
-  bulk create/update/delete records, upload_container, download_container, get_field_value). All
+  bulk create/update/delete records, upload_container, download_container, get_field_value, list_databases, crossjoin,
+  get/create related records, link/unlink records). All
   connection-dependent tools accept an optional `connection` param for per-call session targeting without
   changing the active session.
 - `src/tools/connection.ts` — 8 tools: connect, connect_multi, set_connection, list_connections,
   get_current_connection, list_active_sessions, describe_sessions, get_server_version
 - `src/tools/configuration.ts` — 5 tools for persisted connections in `~/.fms-odata-mcp/config.json`
+- `src/tools/webhooks.ts` — list_webhooks and get_webhook (always), plus create, invoke, delete and
+  delete_all (only when `FM_ALLOW_WEBHOOKS=true`)
 - `src/tools/schema.ts` — 6 optional schema (DDL) tools: create_table, add_fields, delete_table,
   delete_field, create_index, delete_index. Only registered when `FM_ALLOW_SCHEMA_EDITS=true`.
 
@@ -113,6 +117,7 @@ FM_TLS_MAX_VERSION Maximum TLS version (default TLSv1.2; set TLSv1.3 to opt in)
 FM_BATCH_MAX_ITEMS Max records per batch operation (default: 100)
 FM_MAX_RECORDS     Max records from query_all_records (default: 10000, hard cap 50000)
 FM_ALLOW_SCHEMA_EDITS  Enable schema (DDL) tools (default: false)
+FM_ALLOW_WEBHOOKS  Enable webhook create/invoke/delete tools (default: false)
 MCP_TRANSPORT      stdio|http|https (default: stdio)
 MCP_PORT           HTTP/HTTPS port
 MCP_HOST           Bind host (default: localhost)
@@ -160,25 +165,20 @@ limits the response, not the records updated.
   Dify runs in Docker).
 - If Dify returns 403, check the SSRF proxy (Squid): port 3333 must be in the `Safe_ports` ACL in `squid.conf`.
 
-### Known FileMaker OData limitations — cannot filter on the `id` field
-**Affects**: `fm_odata_query_records`, `fm_odata_query_all_records`, `fm_odata_count_records`,
-`fm_odata_aggregate` — any tool that sends a `$filter` to FileMaker.
+### Known FileMaker OData limitations — the `id` field must be double-quoted
+**Affects**: every `$filter`, `$select`, `$orderby`, `$expand` and `$apply` expression, and the
+`select` and `filter` of a webhook.
 
-**Symptom**: Any comparison operator on the `id` field (`id eq N`, `id gt N`, `id lt N`,
-`id ge N`, `id le N`, `id ne N`) fails with `OData Error [-1002]: Error: syntax error in
-URL at: ' eq '` (or `gt`/`lt`/etc.). This is a FileMaker Server OData parser limitation:
-`id` is a reserved internal field and cannot be used in `$filter` expressions.
+**Symptom**: an unquoted `id` fails with `OData Error [-1002]: Error: syntax error in URL`
+(or `parse failure in URL`).
 
-**What DOES work**: Filtering on any other field works correctly, including:
-- String values with spaces: `company eq 'Digital Dreams'` ✅
-- Numeric fields: `row_id eq 1`, `update_unix_time gt 0` ✅
-- String functions: `contains(company, 'Digital')`, `startswith(company, 'Digital')` ✅
-- Compound filters on non-`id` fields ✅
+**Handling**: `quoteIdField` in `src/odata-client.ts` turns a bare `id` into `"id"` before the
+request is sent, including table-prefixed forms such as `contact/id`. String literals and names
+that are already quoted are not changed. Callers can write `id`. Comparisons with `eq`, `ne`,
+`gt`, `ge`, `lt` and `le`, plus `$select`, `$orderby` and `$apply`, were verified live on
+FileMaker Server 26.1.1.
 
-**Workaround for users**: Use `row_id`, `uuid`, or any business field instead of `id`
-for filtering. To find a record by its internal `id`, use `fm_odata_get_record` which
-takes the record ID directly (not via `$filter`).
+**Related**: in `$apply`, do not use `top` as an alias (`... with max as top` is a parse error).
 
-**This is NOT a code bug** — the `odataEncode()` function correctly encodes spaces as
-`%20` and FileMaker accepts this inside string literals. Verified live against
-FileMaker Server with the `Contacts` database.
+**Verified**: `odataEncode()` encodes spaces as `%20`, which FileMaker accepts inside string
+literals.

@@ -24,7 +24,8 @@ export class ODataParser {
    * Format query response with count information
    *
    * Tolerates responses where `value` is missing. OData collection responses
-   * normally have shape `{ value: [...], "@odata.count"?: n }`, but single-entity
+   * normally have shape `{ value: [...], "@odata.count"?: n }` (OData 4.0) or
+   * `{ value: [...], "@count"?: n }` (OData 4.01), but single-entity
    * responses are the bare entity object (no `value` wrapper). Reading
    * `response.value` unconditionally crashed the formatter with
    * "Cannot read properties of undefined (reading 'length')" via
@@ -42,7 +43,7 @@ export class ODataParser {
       : [];
 
     const result: any = {
-      count: r?.["@odata.count"],
+      count: r?.["@odata.count"] ?? r?.["@count"],
       records,
     };
 
@@ -328,7 +329,7 @@ export class ODataParser {
    */
   static createQuerySummary(response: ODataResponse): string {
     const r = response as any;
-    const count = r?.["@odata.count"];
+    const count = r?.["@odata.count"] ?? r?.["@count"];
     const recordsReturned: number = Array.isArray(r?.value)
       ? r.value.length
       : (r && typeof r === "object" && !("value" in r))
@@ -389,17 +390,13 @@ export class ODataParser {
     groupBy?: string[],
     filter?: string
   ): string {
-    // Names containing spaces or non-ASCII characters must be double-quoted
-    const quote = (name: string) =>
-      !name.startsWith('"') && /\s|[^\x00-\x7F]/.test(name) ? `"${name}"` : name;
-
     // Build aggregate clause
     let aggregateClause = "";
     if (aggregation) {
       if (aggregation.method === "count") {
         aggregateClause = `aggregate($count as ${aggregation.alias})`;
       } else {
-        const field = quote(aggregation.field ?? aggregation.alias);
+        const field = this.quoteName(aggregation.field ?? aggregation.alias);
         aggregateClause = `aggregate(${field} with ${aggregation.method} as ${aggregation.alias})`;
       }
     } else {
@@ -409,7 +406,7 @@ export class ODataParser {
     // Wrap in groupby if groupBy fields are provided
     let expression: string;
     if (groupBy && groupBy.length > 0) {
-      const groupFields = groupBy.map(quote).join(",");
+      const groupFields = groupBy.map((name) => this.quoteName(name)).join(",");
       expression = `groupby((${groupFields}),${aggregateClause})`;
     } else {
       expression = aggregateClause;
@@ -510,34 +507,44 @@ export class ODataParser {
   }
 
   /**
-   * Build an OData type-cast property path segment (FileMaker Server v21.1+ / FileMaker 2024+).
+   * Build an OData type-cast function expression for collection queries
+   * (FileMaker Server v21.1+ / FileMaker 2024+).
    *
-   * FileMaker's OData API supports explicit server-side type coercion by appending
-   * "/Edm.<Type>" to a field name inside $select or $filter expressions.
-   * This avoids the need for client-side conversion and ensures the server returns
-   * the value in the requested primitive type.
-   *
-   * Supported target types (Edm primitives):
-   *   String, Int32, Int64, Decimal, Double, Boolean, Date, TimeOfDay, DateTimeOffset
-   *
-   * Usage in $select:
-   *   buildCastExpression('StartDate', 'Int64')
-   *   // → "StartDate/Edm.Int64"
-   *   // Use as: $select=StartDate/Edm.Int64
-   *
-   * Usage in $filter (cast before comparison):
-   *   buildCastExpression('Amount', 'String') + " eq '100'"
-   *   // → "Amount/Edm.String eq '100'"
-   *   // Use as: $filter=Amount/Edm.String eq '100'
-   *
-   * Multiple casts in $select (join with comma):
-   *   [buildCastExpression('Price','Decimal'), buildCastExpression('Name','String')].join(',')
-   *   // → "Price/Edm.Decimal,Name/Edm.String"
+   * FileMaker accepts `cast(field,Edm.Type)` in filters and `$compute`
+   * expressions. The path form `field/Edm.Type` is valid only when reading a
+   * property of one entity; it is not a valid collection `$select` expression.
    */
   static buildCastExpression(field: string, targetType: string): string {
-    // Normalize: strip any leading "Edm." so callers can pass either "Int32" or "Edm.Int32"
     const type = targetType.startsWith("Edm.") ? targetType : `Edm.${targetType}`;
-    return `${field}/${type}`;
+    return `cast(${this.quoteName(field)},${type})`;
+  }
+
+  /** Names containing spaces or non-ASCII characters must be double-quoted. */
+  private static quoteName(name: string): string {
+    return !name.startsWith('"') && /\s|[^\x00-\x7F]/.test(name) ? `"${name}"` : name;
+  }
+
+  /**
+   * Build a deterministic ASCII alias for a computed cast field.
+   */
+  static buildCastAlias(field: string, targetType: string): string {
+    const typeName = targetType.startsWith("Edm.") ? targetType.slice(4) : targetType;
+    const cleanField = field
+      .trim()
+      .replace(/^"+|"+$/g, "")
+      .replace(/[^A-Za-z0-9_]+/g, "_")
+      .replace(/^_+|_+$/g, "") || "field";
+    const cleanType = typeName.replace(/[^A-Za-z0-9_]+/g, "_") || "value";
+    let alias = `${cleanField}_${cleanType}`;
+    if (!/^[A-Za-z_]/.test(alias)) alias = `cast_${alias}`;
+    return alias;
+  }
+
+  /**
+   * Build a `$compute` assignment for a casted field.
+   */
+  static buildCastComputeExpression(field: string, targetType: string, alias: string): string {
+    return `${this.buildCastExpression(field, targetType)} as ${alias}`;
   }
 
   /**

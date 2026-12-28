@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { logger } from "./logger.js";
 import { FMServerVersion, parseServerVersion, isFeatureSupported } from "./fm-version.js";
 import { parseHttpUrl, resolveSameOriginHttpUrl } from "./url-security.js";
+import { ODataParser } from "./odata-parser.js";
 
 export interface ODataClientConfig {
   server: string;
@@ -26,6 +27,8 @@ export interface ODataQueryOptions {
   skip?: number;
   expand?: string;
   count?: boolean;
+  /** OData $compute expression for computed properties */
+  compute?: string;
   /** OData $apply expression for server-side aggregation (FileMaker Server v22.0.1+ / FileMaker 2025+) */
   apply?: string;
 }
@@ -33,7 +36,9 @@ export interface ODataQueryOptions {
 export interface ODataResponse<T = any> {
   "@odata.context": string;
   "@odata.count"?: number;
+  "@count"?: number;
   "@odata.nextLink"?: string;
+  "@nextLink"?: string;
   value: T[];
 }
 
@@ -221,6 +226,26 @@ export function detectContainerMimeFromBytes(buf: Buffer): string | null {
   }
   return null;
 }
+
+/**
+ * Double-quote the field name `id`, which FileMaker rejects unquoted in query
+ * expressions. String literals and already-quoted names are left alone.
+ */
+export function quoteIdField(expression: string): string {
+  return expression.replace(
+    /('(?:[^']|'')*'|"(?:[^"\\]|\\.)*")|(?<![\p{L}\p{N}_"@.:])(?<!\bas\s+)id(?![\p{L}\p{N}_"(@.:])/giu,
+    (match, quoted) => (quoted ? match : `"${match}"`)
+  );
+}
+
+/** The next-page link: FileMaker Server 26 names it `@nextLink`, older servers `@odata.nextLink`. */
+export function nextLinkOf(response: any): string | undefined {
+  return response?.["@nextLink"] ?? response?.["@odata.nextLink"];
+}
+
+/** One OData key literal: a number or a single-quoted string with doubled apostrophes. */
+const KEY_LITERAL = String.raw`(?:-?\d+(?:\.\d+)?|'(?:[^']|'')*')`;
+const COMPOUND_KEY = new RegExp(`^${KEY_LITERAL}(?:,${KEY_LITERAL})+$`);
 
 /**
  * Validate a string destined for an HTTP header value (filename, MIME
@@ -414,6 +439,14 @@ export class ODataClient {
       // error payloads arrive as Buffer/ArrayBuffer rather than parsed JSON.
       // Decode UTF-8 and attempt JSON.parse so OData error codes surface.
       let responseData = error.response.data;
+      // Raw-text requests (crossjoin) deliver error payloads as strings.
+      if (typeof responseData === "string") {
+        try {
+          responseData = JSON.parse(responseData);
+        } catch {
+          // Not JSON; fall through to HTTP status error below
+        }
+      }
       if (
         Buffer.isBuffer(responseData) ||
         responseData instanceof ArrayBuffer ||
@@ -454,11 +487,94 @@ export class ODataClient {
    * FileMaker Server exposes entity keys as numeric (Edm.Int64); sending a quoted
    * string fails with error 8309 "An expression contains incompatible data types".
    * We emit the unquoted form for purely numeric record IDs, and properly escape
-   * apostrophes for string-key paths.
+   * apostrophes for string-key paths. A compound key, written as in `@id`
+   * (`42,'a','b'`), is already a list of literals and only needs URL encoding.
    */
   private entityKey(recordId: string | number): string {
     const rid = String(recordId);
+    if (COMPOUND_KEY.test(rid)) {
+      return `(${encodeURIComponent(rid).replace(/%2C/g, ",").replace(/%40/g, "@")})`;
+    }
     return /^-?\d+$/.test(rid) ? `(${rid})` : `('${rid.replace(/'/g, "''")}')`;
+  }
+
+  /** Validate and encode a table (or table occurrence) name used as a path segment. */
+  private tableSegment(name: string): string {
+    if (!name?.trim() || /[\\/(),?#&]/.test(name)) {
+      throw new Error(`Invalid table name "${name}"`);
+    }
+    return encodeURIComponent(name);
+  }
+
+  private relatedPath(table: string, recordId: string, related: string): string {
+    return `${this.tableSegment(table)}${this.entityKey(recordId)}/${this.tableSegment(related)}`;
+  }
+
+  async getRelatedRecords(
+    table: string,
+    recordId: string,
+    related: string,
+    options?: ODataQueryOptions
+  ): Promise<ODataResponse> {
+    const url = this.buildUrl(this.relatedPath(table, recordId, related), options);
+    logger.debug(`Getting related records: ${url}`);
+    const response = await this.axiosInstance.get(url);
+    return response.data;
+  }
+
+  /**
+   * Create a record related to a parent. FileMaker Server 26.1.1 rejects a POST
+   * to the navigation URL (error -1009), so the record is then created in the
+   * related table, linked through `$ref`, and removed again if that fails.
+   */
+  async createRelatedRecord(table: string, recordId: string, related: string, data: any): Promise<any> {
+    const url = `${this.baseUrl}/${this.relatedPath(table, recordId, related)}`;
+    logger.debug(`Creating related record: ${url}`);
+    try {
+      return (await this.axiosInstance.post(url, data)).data;
+    } catch (error: any) {
+      if (!error?.message?.includes("[-1009]")) throw error;
+    }
+
+    await this.axiosInstance.get(`${this.baseUrl}/${this.tableSegment(table)}${this.entityKey(recordId)}`);
+    const relatedUrl = `${this.baseUrl}/${this.tableSegment(related)}`;
+    const created = (await this.axiosInstance.post(relatedUrl, data)).data;
+    const literal = /\((.*)\)$/.exec(created?.["@id"] ?? "")?.[1];
+    if (!literal) {
+      throw new Error(`A ${related} record was created but not linked: the response had no @id.`);
+    }
+    // entityKey() takes a plain key and quotes strings itself.
+    const relatedKey = /^'(?:[^']|'')*'$/.test(literal) ? literal.slice(1, -1).replace(/''/g, "'") : literal;
+
+    try {
+      await this.linkRecords(table, recordId, related, relatedKey);
+      // $ref can answer 204 without relating anything, so read it back.
+      return (await this.axiosInstance.get(`${url}${this.entityKey(relatedKey)}`)).data;
+    } catch (error: any) {
+      try {
+        await this.axiosInstance.delete(`${relatedUrl}${this.entityKey(relatedKey)}`);
+      } catch {
+        throw new Error(`${related}(${literal}) was created but not linked, and could not be deleted: ${error.message}`);
+      }
+      throw new Error(`Could not link the new ${related} record, so it was deleted: ${error.message}`);
+    }
+  }
+
+  async linkRecords(table: string, recordId: string, related: string, relatedKey: string): Promise<void> {
+    const target = `${this.baseUrl}/${this.tableSegment(related)}${this.entityKey(relatedKey)}`;
+    const url = `${this.baseUrl}/${this.relatedPath(table, recordId, related)}/$ref`;
+    // FileMaker answers 204 even when the target does not exist, so check first.
+    await this.axiosInstance.get(target);
+    logger.debug(`Linking records: ${url}`);
+    await this.axiosInstance.post(url, { "@odata.id": target });
+  }
+
+  async unlinkRecords(table: string, recordId: string, related: string, relatedKey: string): Promise<void> {
+    const record = `${this.baseUrl}/${this.relatedPath(table, recordId, related)}${this.entityKey(relatedKey)}`;
+    // FileMaker answers 204 even when the records are not related, so check first.
+    await this.axiosInstance.get(record);
+    logger.debug(`Unlinking records: ${record}/$ref`);
+    await this.axiosInstance.delete(`${record}/$ref`);
   }
 
   /**
@@ -620,13 +736,14 @@ export class ODataClient {
       const parts: string[] = [];
       const add = (k: string, v: string) => parts.push(`${k}=${this.odataEncode(v)}`);
 
-      if (options.apply) parts.push(`$apply=${this.encodeExpression(options.apply)}`);
-      if (options.filter) add("$filter", this.normalizeFilter(options.filter));
-      if (options.select) add("$select", options.select);
-      if (options.orderby) add("$orderby", options.orderby);
+      if (options.apply) parts.push(`$apply=${this.encodeExpression(quoteIdField(options.apply))}`);
+      if (options.compute) add("$compute", quoteIdField(options.compute));
+      if (options.filter) add("$filter", quoteIdField(this.normalizeFilter(options.filter)));
+      if (options.select) add("$select", quoteIdField(options.select));
+      if (options.orderby) add("$orderby", quoteIdField(options.orderby));
       if (options.top !== undefined) parts.push(`$top=${options.top}`);
       if (options.skip !== undefined) parts.push(`$skip=${options.skip}`);
-      if (options.expand) parts.push(`$expand=${this.encodeExpression(options.expand)}`);
+      if (options.expand) parts.push(`$expand=${this.encodeExpression(quoteIdField(options.expand))}`);
       if (options.count) parts.push(`$count=true`);
 
       if (parts.length) {
@@ -644,6 +761,42 @@ export class ODataClient {
     logger.debug(`Getting service document from ${this.baseUrl}`);
     const response = await this.axiosInstance.get(this.baseUrl);
     return response.data;
+  }
+
+  /**
+   * List the databases the account can access. The request has no database in the URL.
+   */
+  async listDatabases(): Promise<string[]> {
+    const root = this.baseUrl.slice(0, -(this.config.database.length + 1));
+    logger.debug(`Listing databases from ${root}`);
+    const response = await this.axiosInstance.get(root);
+    return (response.data?.value ?? []).map((d: { name: string }) => d.name);
+  }
+
+  /**
+   * Cross join unrelated tables via GET /$crossjoin(T1,T2).
+   *
+   * Returns the response body as unparsed text: FileMaker emits same-named
+   * fields of different tables as duplicate JSON keys, which JSON.parse drops.
+   */
+  async crossJoin(tables: string[], options: ODataQueryOptions = {}): Promise<string> {
+    if (tables.length < 2) {
+      throw new Error("crossjoin requires at least two tables");
+    }
+    const parts: string[] = [];
+    if (options.apply) parts.push(`$apply=${this.encodeExpression(quoteIdField(options.apply))}`);
+    if (options.filter) parts.push(`$filter=${this.odataEncode(quoteIdField(options.filter))}`);
+    if (options.orderby) parts.push(`$orderby=${this.odataEncode(quoteIdField(options.orderby))}`);
+    if (options.top !== undefined) parts.push(`$top=${options.top}`);
+    if (options.skip !== undefined) parts.push(`$skip=${options.skip}`);
+    if (options.expand) parts.push(`$expand=${this.encodeExpression(quoteIdField(options.expand))}`);
+    if (options.count) parts.push(`$count=true`);
+
+    let url = `${this.baseUrl}/$crossjoin(${tables.map((t) => this.tableSegment(t)).join(",")})`;
+    if (parts.length) url += `?${parts.join("&")}`;
+    logger.debug(`Cross join: ${url}`);
+    const response = await this.axiosInstance.get(url, { transformResponse: (d) => d });
+    return String(response.data);
   }
 
   /**
@@ -744,48 +897,38 @@ export class ODataClient {
     });
     pagesFetched++;
 
-    let nextLink: string | undefined = response.data["@odata.nextLink"];
+    let nextLink = nextLinkOf(response.data);
     allRecords.push(...(response.data.value || []));
+    // Records received for the current $top window.
+    let windowCount = allRecords.length;
 
-    // Follow @odata.nextLink (Approach A) — server-driven paging
-    while (nextLink && allRecords.length < effectiveMax) {
-      const fullUrl = resolveSameOriginHttpUrl(
-        nextLink,
-        this.baseUrl,
-        "@odata.nextLink"
-      );
+    while (allRecords.length < effectiveMax) {
+      let url: string;
+      if (nextLink) {
+        url = resolveSameOriginHttpUrl(nextLink, this.baseUrl, "@odata.nextLink");
+      } else if (windowCount === pageSize) {
+        // Exactly a full $top window: more records may follow it. A nextLink chain
+        // that ran past pageSize covered the whole result instead.
+        url = this.buildUrl(table, { ...options, top: pageSize, skip: allRecords.length });
+        windowCount = 0;
+      } else {
+        break;
+      }
 
-      logger.debug(`queryAllRecords: following nextLink (page ${pagesFetched + 1})`);
-      response = await this.axiosInstance.get<ODataResponse<T>>(fullUrl, {
+      logger.debug(`queryAllRecords: page ${pagesFetched + 1}`);
+      response = await this.axiosInstance.get<ODataResponse<T>>(url, {
         headers: { Prefer: `odata.maxpagesize=${pageSize}` },
       });
       pagesFetched++;
-      allRecords.push(...(response.data.value || []));
-      nextLink = response.data["@odata.nextLink"];
+      const pageRecords = response.data.value || [];
+      if (pageRecords.length === 0) break;
+      allRecords.push(...pageRecords);
+      windowCount += pageRecords.length;
+      nextLink = nextLinkOf(response.data);
     }
 
-    // Fallback: $skip-based pagination (Approach B) when no @odata.nextLink
-    // and the first page was full (more records likely exist)
-    if (!nextLink && allRecords.length === pageSize && allRecords.length < effectiveMax) {
-      logger.debug(`queryAllRecords: no @odata.nextLink, falling back to $skip pagination`);
-      let skip = pageSize;
-
-      while (allRecords.length < effectiveMax) {
-        const pageUrl = this.buildUrl(table, { ...options, top: pageSize, skip });
-        logger.debug(`queryAllRecords: $skip page (skip=${skip})`);
-        response = await this.axiosInstance.get<ODataResponse<T>>(pageUrl, {
-          headers: { Prefer: `odata.maxpagesize=${pageSize}` },
-        });
-        pagesFetched++;
-        const pageRecords = response.data.value || [];
-
-        if (pageRecords.length === 0) break; // no more records
-        allRecords.push(...pageRecords);
-
-        if (pageRecords.length < pageSize) break; // last page
-        skip += pageSize;
-      }
-    }
+    // Stopping at the cap with a next page pending also leaves records behind.
+    truncated = !!nextLink && allRecords.length >= effectiveMax;
 
     // Truncate if we exceeded maxRecords
     if (allRecords.length > effectiveMax) {
@@ -955,11 +1098,7 @@ export class ODataClient {
     field: string,
     repetition?: number
   ): Promise<ContainerDownloadResult> {
-    const url = `${this.baseUrl}/${encodeURIComponent(table).replace(/%3A/gi, ":")}${this.entityKey(recordId)}/${this.encodeFieldSegment(field, repetition)}/$value`;
-    logger.debug(`Downloading container: ${url}`);
-    const response = await this.axiosInstance.get(url, {
-      responseType: "arraybuffer",
-      headers: { Accept: "*/*" },
+    const response = await this.requestFieldValue(table, recordId, field, repetition, {
       maxContentLength: Infinity,
     });
 
@@ -988,6 +1127,44 @@ export class ODataClient {
   }
 
   /**
+   * GET `/{field}/$value`. FileMaker reads a field named like a table (or `id`)
+   * as a relationship or keyword, so a failed request is retried by field ID.
+   * `Accept` must stay a bare wildcard: naming text/plain returns error 406.
+   */
+  private async requestFieldValue(
+    table: string,
+    recordId: string,
+    field: string,
+    repetition?: number,
+    config: AxiosRequestConfig = {}
+  ): Promise<AxiosResponse> {
+    // Reject an invalid name or repetition here, outside the retry below.
+    this.encodeFieldSegment(field, repetition);
+    const get = (name: string) => {
+      const url = `${this.baseUrl}/${encodeURIComponent(table).replace(/%3A/gi, ":")}${this.entityKey(recordId)}/${this.encodeFieldSegment(name, repetition)}/$value`;
+      logger.debug(`Getting field value: ${url}`);
+      return this.axiosInstance.get(url, { ...config, responseType: "arraybuffer", headers: { Accept: "*/*" } });
+    };
+    try {
+      return await get(field);
+    } catch (error) {
+      const fieldId = await this.findFieldId(table, field);
+      if (!fieldId) throw error;
+      return get(fieldId);
+    }
+  }
+
+  private async findFieldId(table: string, field: string): Promise<string | undefined> {
+    try {
+      const version = await this.getServerVersion();
+      const fields = ODataParser.parseMetadataForFields(await this.getMetadata(), table, version ?? undefined);
+      return fields.find((f) => f.name === field)?.fieldId;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
    * Read the raw value of a single field via `/{field}/$value`.
    *
    * Scalar fields come back as `text/plain` (HTTP 204 when empty/null).
@@ -1001,12 +1178,7 @@ export class ODataClient {
     field: string,
     repetition?: number
   ): Promise<FieldValueResult> {
-    const url = `${this.baseUrl}/${encodeURIComponent(table).replace(/%3A/gi, ":")}${this.entityKey(recordId)}/${this.encodeFieldSegment(field, repetition)}/$value`;
-    logger.debug(`Getting field value: ${url}`);
-    const response = await this.axiosInstance.get(url, {
-      responseType: "arraybuffer",
-      headers: { Accept: "text/plain, */*" },
-    });
+    const response = await this.requestFieldValue(table, recordId, field, repetition);
 
     const headerType = response.headers?.["content-type"];
     const contentType = headerType
@@ -1178,6 +1350,7 @@ export class ODataClient {
       } else {
         lines.push("Content-Length: 0");
         lines.push(""); // blank line: end of HTTP headers
+        lines.push(""); // empty body: the CRLF before a boundary belongs to the boundary
       }
     }
 
@@ -1329,7 +1502,7 @@ export class ODataClient {
   async countRecords(table: string, filter?: string): Promise<number> {
     let url = `${this.baseUrl}/${table}/$count`;
     if (filter) {
-      url += `?$filter=${this.odataEncode(this.normalizeFilter(filter))}`;
+      url += `?$filter=${this.odataEncode(quoteIdField(this.normalizeFilter(filter)))}`;
     }
     logger.debug(`Counting records: ${url}`);
     const response = await this.axiosInstance.get<number>(url);
@@ -1408,6 +1581,46 @@ export class ODataClient {
     const url = `${this.baseUrl}/FileMaker_Indexes/${encodeURIComponent(table)}/${encodeURIComponent(field)}`;
     logger.debug(`Deleting index: ${table}/${field}`);
     await this.axiosInstance.delete(url);
+  }
+
+  async listWebhooks(): Promise<any> {
+    const response = await this.axiosInstance.get(`${this.baseUrl}/Webhook.GetAll`);
+    return response.data;
+  }
+
+  async getWebhook(id: number): Promise<any> {
+    const response = await this.axiosInstance.get(this.webhookUrl("Get", id));
+    return response.data;
+  }
+
+  async addWebhook(definition: Record<string, unknown>): Promise<any> {
+    const body = { ...definition };
+    for (const option of ["select", "filter"]) {
+      const value = body[option];
+      if (typeof value === "string") body[option] = quoteIdField(value);
+    }
+    const response = await this.axiosInstance.post(`${this.baseUrl}/Webhook.Add`, body);
+    return response.data;
+  }
+
+  async invokeWebhook(id: number, rowIDs: number[]): Promise<void> {
+    await this.axiosInstance.post(this.webhookUrl("Invoke", id), { rowIDs });
+  }
+
+  // FileMaker rejects a POST without a JSON body, hence the empty objects.
+  async deleteWebhook(id: number): Promise<void> {
+    await this.axiosInstance.post(this.webhookUrl("Delete", id), {});
+  }
+
+  async deleteAllWebhooks(): Promise<void> {
+    await this.axiosInstance.post(`${this.baseUrl}/Webhook.DeleteAll`, {});
+  }
+
+  private webhookUrl(action: "Get" | "Invoke" | "Delete", id: number): string {
+    if (!Number.isInteger(id) || id < 1) {
+      throw new Error(`Invalid webhookId "${id}": must be a positive integer`);
+    }
+    return `${this.baseUrl}/Webhook.${action}(${id})`;
   }
 
   /**

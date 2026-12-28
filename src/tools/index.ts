@@ -2,19 +2,23 @@ import { odataTools, handleODataTool } from "./odata.js";
 import { connectionTools, handleConnectionTool } from "./connection.js";
 import { configurationTools, handleConfigurationTool } from "./configuration.js";
 import { schemaTools, handleSchemaTool, schemaEditsEnabled } from "./schema.js";
+import { webhookReadTools, webhookWriteTools, handleWebhookTool, webhooksEnabled } from "./webhooks.js";
 
 /**
  * All tool definitions.
  *
  * Schema (DDL) tools are opt-in: they are only exposed when the environment
- * variable FM_ALLOW_SCHEMA_EDITS is set to "true". Evaluated lazily so the
- * env flag is honoured at request time (and testable without module reloads).
+ * variable FM_ALLOW_SCHEMA_EDITS is set to "true". Webhook write tools likewise
+ * require FM_ALLOW_WEBHOOKS. Evaluated lazily so the env flags are honoured at
+ * request time (and testable without module reloads).
  */
 export function getAllTools() {
   return [
     ...odataTools,
     ...connectionTools,
     ...configurationTools,
+    ...webhookReadTools,
+    ...(webhooksEnabled() ? webhookWriteTools : []),
     ...(schemaEditsEnabled() ? schemaTools : []),
   ];
 }
@@ -37,6 +41,8 @@ const connectionToolNames = new Set([
 ]);
 const configurationToolNames = new Set(configurationTools.map((t) => t.name));
 const schemaToolNames = new Set(schemaTools.map((t) => t.name));
+const webhookReadNames = new Set(webhookReadTools.map((t) => t.name));
+const webhookWriteNames = new Set(webhookWriteTools.map((t) => t.name));
 
 /**
  * Route tool calls to appropriate handler
@@ -56,6 +62,24 @@ export async function handleToolCall(name: string, args: any): Promise<any> {
   // OData tools
   if (odataToolNames.has(name)) {
     return await handleODataTool(name, args);
+  }
+
+  // Webhook tools — write tools gated behind FM_ALLOW_WEBHOOKS=true
+  if (webhookReadNames.has(name) || webhookWriteNames.has(name)) {
+    if (webhookWriteNames.has(name) && !webhooksEnabled()) {
+      return {
+        content: [
+          {
+            type: "text",
+            text:
+              `Webhook changes are disabled. Set the environment variable ` +
+              `FM_ALLOW_WEBHOOKS=true on the MCP server to enable ${name}.`,
+          },
+        ],
+        isError: true,
+      };
+    }
+    return await handleWebhookTool(name, args);
   }
 
   // Schema (DDL) tools — gated behind FM_ALLOW_SCHEMA_EDITS=true

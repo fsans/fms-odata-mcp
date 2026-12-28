@@ -1,18 +1,20 @@
 import { connectionManager } from "../connection.js";
 import { ODataParser } from "../odata-parser.js";
 import { logger } from "../logger.js";
+import { getConfig } from "../config.js";
 import { featureWarning, isFeatureSupported } from "../fm-version.js";
 import {
   SUPPORTED_CONTAINER_TYPES,
   normalizeAndValidateBase64,
+  nextLinkOf,
 } from "../odata-client.js";
-import type { ScriptResult } from "../odata-client.js";
+import type { ODataClient, ScriptResult } from "../odata-client.js";
 
 /**
  * Shared property definition for the optional per-call connection targeting param.
  * Added to every OData tool that requires an active session.
  */
-const connectionParam = {
+export const connectionParam = {
   connection: {
     type: "string",
     description:
@@ -23,6 +25,22 @@ const connectionParam = {
   },
 };
 
+const recordIdHelp =
+  "Primary key value from the record's @id (not the ROWID). For a compound key, pass everything " +
+  "between the parentheses, e.g. 42,'abc'.";
+
+const relationshipParams = {
+  table: { type: "string", description: "Parent table name" },
+  recordId: {
+    type: "string",
+    description: "Numeric key of the parent (the first value in its @id, not the ROWID). Compound keys are not supported.",
+  },
+  related: { type: "string", description: "Related table (navigation property in $metadata)" },
+};
+const relatedKeyParam = {
+  relatedKey: { type: "string", description: "Numeric key of the related record (from its @id, not the ROWID)" },
+};
+
 /**
  * OData Tool Definitions
  */
@@ -31,6 +49,15 @@ export const odataTools = [
   {
     name: "fm_odata_get_service_document",
     description: "Get the OData service document listing all available tables/entity sets in the database",
+    inputSchema: {
+      type: "object",
+      properties: { ...connectionParam },
+      required: [],
+    },
+  },
+  {
+    name: "fm_odata_list_databases",
+    description: "List the names of the databases on the server that the connection's account can access",
     inputSchema: {
       type: "object",
       properties: { ...connectionParam },
@@ -173,6 +200,10 @@ export const odataTools = [
           type: "boolean",
           description: "Include total count of matching records",
         },
+        compute: {
+          type: "string",
+          description: "OData $compute expression for computed fields, for example from fm_odata_cast select context",
+        },
         ...connectionParam,
       },
       required: ["table"],
@@ -190,7 +221,7 @@ export const odataTools = [
         },
         recordId: {
           type: "string",
-          description: "Record ID",
+          description: recordIdHelp,
         },
         select: {
           type: "string",
@@ -248,13 +279,106 @@ export const odataTools = [
     },
   },
 
+  {
+    name: "fm_odata_crossjoin",
+    description:
+      "Cross join two or more unrelated tables via $crossjoin. Always pass expand with a $select per table " +
+      "(e.g. 'contact($select=first_name),email($select=address)'): without $expand FileMaker documents that " +
+      "only record references are returned (26.1.1 instead returns all fields merged). " +
+      "Fields are prefixed with the table name in filter and orderby (e.g. 'contact/email eq people/email'). " +
+      "Every table used in filter must also be listed in expand. " +
+      "Rows are flat: same-named fields from different tables appear as repeated JSON keys in table order. " +
+      "$orderby and $apply work reliably only on FileMaker Server 26.1.1+.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tables: {
+          type: "array",
+          items: { type: "string" },
+          minItems: 2,
+          description: "Table names to join",
+        },
+        expand: { type: "string", description: "$expand expression listing the tables and fields to return" },
+        filter: { type: "string", description: "$filter expression, including the join criteria" },
+        orderby: { type: "string", description: "$orderby expression (e.g. 'contact/last_name desc')" },
+        apply: { type: "string", description: "$apply expression (26.1.1+ only)" },
+        top: { type: "number", description: "Maximum rows to return (default 100)" },
+        skip: { type: "number", description: "Rows to skip" },
+        count: { type: "boolean", description: "Include the total count of matching rows" },
+        ...connectionParam,
+      },
+      required: ["tables"],
+    },
+  },
+
+  // Relationship Tools
+  {
+    name: "fm_odata_get_related_records",
+    description:
+      "Get the records related to one record through a relationship. " +
+      "To return only some fields, use fm_odata_get_record with expand instead.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ...relationshipParams,
+        filter: { type: "string", description: "$filter expression on the related table" },
+        orderby: { type: "string", description: "$orderby expression" },
+        top: { type: "number", description: "Maximum records to return" },
+        skip: { type: "number", description: "Records to skip" },
+        count: { type: "boolean", description: "Include the total count" },
+        ...connectionParam,
+      },
+      required: ["table", "recordId", "related"],
+    },
+  },
+  {
+    name: "fm_odata_create_related_record",
+    description:
+      "Create a record related to an existing record. If the server cannot create through the " +
+      "relationship (error -1009), the record is created in the related table and then linked; " +
+      "this takes several requests and is not atomic.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ...relationshipParams,
+        data: { type: "object", description: "Field values for the new record" },
+        ...connectionParam,
+      },
+      required: ["table", "recordId", "related", "data"],
+    },
+  },
+  {
+    name: "fm_odata_link_records",
+    description: "Relate an existing record to a parent record (sets the relationship's match field)",
+    inputSchema: {
+      type: "object",
+      properties: { ...relationshipParams, ...relatedKeyParam, ...connectionParam },
+      required: ["table", "recordId", "related", "relatedKey"],
+    },
+  },
+  {
+    name: "fm_odata_unlink_records",
+    description:
+      "Remove the relationship between two records without deleting either one. Requires confirm: true.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ...relationshipParams,
+        ...relatedKeyParam,
+        confirm: { type: "boolean", description: "Must be true to unlink" },
+        ...connectionParam,
+      },
+      required: ["table", "recordId", "related", "relatedKey", "confirm"],
+    },
+  },
+
   // Type Cast Tool (FileMaker Server v21.1+ / FileMaker 2024+)
   // Connection-free: builds expressions locally, no session needed.
   {
     name: "fm_odata_cast",
     description:
-      "Build OData type-cast property path expressions (requires FileMaker Server v21.1 / FileMaker 2024 or later). " +
-      "Returns the cast expression(s) ready to use in $select or $filter of fm_odata_query_records. " +
+      "Build OData type-cast expressions (requires FileMaker Server v21.1 / FileMaker 2024 or later). " +
+      "Returns expressions ready to use in the compute or filter parameters of fm_odata_query_records and fm_odata_query_all_records. " +
       "Casting tells the server to return a field value in a specific EDM primitive type, " +
       "avoiding the need for client-side conversion. " +
       "Call fm_odata_get_server_version first to verify your server supports this feature. " +
@@ -297,8 +421,8 @@ export const odataTools = [
           enum: ["select", "filter"],
           description:
             "Where the cast expression will be used. " +
-            "'select' joins multiple casts with commas for use in $select. " +
-            "'filter' returns individual cast paths to embed in a $filter expression. " +
+            "'select' returns comma-separated $compute assignments with generated aliases. " +
+            "'filter' returns individual cast() expressions to embed in a $filter expression. " +
             "Defaults to 'select'.",
         },
       },
@@ -442,7 +566,7 @@ export const odataTools = [
         },
         recordId: {
           type: "string",
-          description: "Record ID to update",
+          description: recordIdHelp,
         },
         data: {
           type: "object",
@@ -465,7 +589,7 @@ export const odataTools = [
         },
         recordId: {
           type: "string",
-          description: "Record ID to delete",
+          description: recordIdHelp,
         },
         ...connectionParam,
       },
@@ -507,6 +631,10 @@ export const odataTools = [
         expand: {
           type: "string",
           description: "Related records to expand. Nested $expand and $count=true inside $expand require FileMaker Server 26.1.1+.",
+        },
+        compute: {
+          type: "string",
+          description: "OData $compute expression for computed fields, for example from fm_odata_cast select context",
         },
         pageSize: {
           type: "number",
@@ -759,7 +887,7 @@ export const odataTools = [
  * this does NOT change the active session pointer).
  * Otherwise the currently active session is used.
  */
-function resolveClient(args: any) {
+export function resolveClient(args: any) {
   if (args?.connection) {
     const named = connectionManager.getClientByName(args.connection);
     if (!named) {
@@ -813,8 +941,20 @@ export async function handleODataTool(name: string, args: any): Promise<any> {
       case "fm_odata_get_service_document":
         return await handleGetServiceDocument(client);
 
+      case "fm_odata_list_databases":
+        return await handleListDatabases(client);
+
       case "fm_odata_get_metadata":
         return await handleGetMetadata(client);
+
+      case "fm_odata_get_related_records":
+      case "fm_odata_create_related_record":
+      case "fm_odata_link_records":
+      case "fm_odata_unlink_records":
+        return await handleRelationship(name, client, args);
+
+      case "fm_odata_crossjoin":
+        return await handleCrossJoin(client, args);
 
       case "fm_odata_list_tables":
         return await handleListTables(client, args);
@@ -902,6 +1042,78 @@ async function handleGetServiceDocument(client: any) {
   const serviceDoc = await client.getServiceDocument();
   return {
     content: [{ type: "text", text: ODataParser.formatServiceDocument(serviceDoc) }],
+  };
+}
+
+async function handleListDatabases(client: ODataClient) {
+  const names = await client.listDatabases();
+  return {
+    content: [{ type: "text", text: `Available databases:\n${names.join("\n")}` }],
+  };
+}
+
+async function handleRelationship(name: string, client: ODataClient, args: any) {
+  const { table, recordId, related, relatedKey } = args;
+  const text = (value: string, isError?: boolean) => ({
+    content: [{ type: "text", text: value }],
+    ...(isError ? { isError } : {}),
+  });
+  if (!recordId || (name.endsWith("link_records") && !relatedKey)) {
+    return text("Error: recordId and, for link/unlink, relatedKey are required.", true);
+  }
+
+  switch (name) {
+    case "fm_odata_get_related_records": {
+      const { filter, orderby, top, skip, count } = args;
+      const data = await client.getRelatedRecords(table, recordId, related, { filter, orderby, top, skip, count });
+      return text(JSON.stringify(data, null, 2));
+    }
+    case "fm_odata_create_related_record": {
+      const data = await client.createRelatedRecord(table, recordId, related, args.data);
+      return text(`Related record created:\n${JSON.stringify(data, null, 2)}`);
+    }
+    case "fm_odata_link_records":
+      await client.linkRecords(table, recordId, related, relatedKey);
+      return text(`Linked ${related}(${relatedKey}) to ${table}(${recordId}).`);
+    default:
+      if (args.confirm !== true) {
+        return text("Error: unlinking requires confirm: true.", true);
+      }
+      await client.unlinkRecords(table, recordId, related, relatedKey);
+      return text(`Unlinked ${related}(${relatedKey}) from ${table}(${recordId}).`);
+  }
+}
+
+async function handleCrossJoin(client: ODataClient, args: any) {
+  const { tables, expand, filter, orderby, apply, top, skip, count } = args;
+  if (!Array.isArray(tables)) {
+    return { content: [{ type: "text", text: "Error: tables must be an array of table names." }], isError: true };
+  }
+
+  const version = orderby || apply ? await client.getServerVersion() : null;
+  // Older servers silently ignore $apply, which would pass raw rows off as aggregates.
+  if (apply && version && !isFeatureSupported(version, "crossjoin_apply_fixed")) {
+    return {
+      content: [{ type: "text", text: featureWarning(version, "crossjoin_apply_fixed")! }],
+      isError: true,
+    };
+  }
+  const notices = [
+    apply && featureWarning(version, "crossjoin_apply_fixed"),
+    orderby && featureWarning(version, "crossjoin_orderby_fixed"),
+  ].filter(Boolean);
+
+  const body = await client.crossJoin(tables, {
+    expand,
+    filter,
+    orderby,
+    apply,
+    top: top ?? (apply ? undefined : 100),
+    skip,
+    count,
+  });
+  return {
+    content: [{ type: "text", text: [...notices, body].join("\n") }],
   };
 }
 
@@ -1089,6 +1301,7 @@ async function handleQueryRecords(client: any, args: any) {
     skip: args.skip,
     expand: args.expand,
     count: args.count,
+    compute: args.compute,
   });
 
   const summary = ODataParser.createQuerySummary(response);
@@ -1193,24 +1406,43 @@ async function handleCast(args: any) {
   // Advisory version notice (best-effort — never blocks the expression)
   const advisory = await getAdvisoryNotice(args, "cast");
 
-  const castExpressions: string[] = (fields as Array<{ field: string; type: string }>).map(
+  const castFields = fields as Array<{ field: string; type: string }>;
+  const castExpressions: string[] = castFields.map(
     ({ field, type }) => ODataParser.buildCastExpression(field, type)
   );
 
   let result: string;
   let usage: string;
+  let computedFields: Array<{ field: string; type: string; alias: string }> | undefined;
 
   if (context === "filter") {
     result = castExpressions.join("\n");
     usage =
-      "Use each cast path inside a $filter expression, e.g.:\n" +
+      "Use each cast expression inside a $filter expression, e.g.:\n" +
       castExpressions.map((e) => `  $filter=${e} eq <value>`).join("\n");
   } else {
-    result = castExpressions.join(",");
-    usage = `Use as: $select=${result}`;
+    const usedAliases = new Set<string>();
+    computedFields = castFields.map(({ field, type }) => {
+      const baseAlias = ODataParser.buildCastAlias(field, type);
+      let alias = baseAlias;
+      let suffix = 2;
+      while (usedAliases.has(alias)) alias = `${baseAlias}_${suffix++}`;
+      usedAliases.add(alias);
+      return { field, type, alias };
+    });
+    result = computedFields
+      .map(({ field, type, alias }) => ODataParser.buildCastComputeExpression(field, type, alias))
+      .join(",");
+    usage =
+      "Pass this value as the compute parameter of fm_odata_query_records or fm_odata_query_all_records. " +
+      "The generated aliases are returned as computed fields; include original fields in select when needed.";
   }
 
-  const body = JSON.stringify({ castExpression: result, usage }, null, 2);
+  const body = JSON.stringify(
+    { castExpression: result, usage, ...(computedFields ? { computedFields } : {}) },
+    null,
+    2
+  );
 
   return {
     content: [
@@ -1307,7 +1539,7 @@ async function handleAggregate(client: any, args: any) {
   });
   const records: Record<string, any>[] = fetchResponse.value ?? [];
   const recordCount = records.length;
-  const truncated = recordCount >= CAP || !!fetchResponse["@odata.nextLink"];
+  const truncated = recordCount >= CAP || !!nextLinkOf(fetchResponse);
 
   // Record keys carry no identifier quotes
   const unquote = (name: string) => name.replace(/^"(.*)"$/, "$1");
@@ -1331,7 +1563,6 @@ async function handleAggregate(client: any, args: any) {
 // ---------------------------------------------------------------------------
 
 async function handleQueryAllRecords(client: any, args: any) {
-  const { getConfig } = require("../config.js");
   const config = getConfig();
   // Server-wide cap from env var (default 10000). Tool param can lower it
   // but not raise it above the server cap. Hard maximum is 50000.
@@ -1346,6 +1577,7 @@ async function handleQueryAllRecords(client: any, args: any) {
   if (args.select) options.select = args.select;
   if (args.orderby) options.orderby = args.orderby;
   if (args.expand) options.expand = args.expand;
+  if (args.compute) options.compute = args.compute;
 
   const result = await client.queryAllRecords(
     args.table,
@@ -1492,7 +1724,6 @@ async function handleDeleteRecord(client: any, args: any) {
  * allows raising the cap for deployments that need it.
  */
 function getBatchMaxItems(): number {
-  const { getConfig } = require("../config.js");
   const config = getConfig();
   return config.filemaker.batchMaxItems ?? 100;
 }

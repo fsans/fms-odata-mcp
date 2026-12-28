@@ -51,6 +51,7 @@ All environment variables from the main README are supported in Docker:
 | `FM_BATCH_MAX_ITEMS` | Bulk operation record cap                 | `100`                                           |
 | `FM_MAX_RECORDS` | `query_all_records` safety cap                | `10000`                                         |
 | `FM_ALLOW_SCHEMA_EDITS` | Enable schema (DDL) tools            | `false`                                         |
+| `FM_ALLOW_WEBHOOKS` | Enable webhook create/invoke/delete tools | `false`                                      |
 | `MCP_TRANSPORT` | Transport type                                | `http`                                          |
 | `MCP_PORT`    | Server port                                    | `3333`                                          |
 | `MCP_HOST`    | Bind address                                   | `0.0.0.0`                                       |

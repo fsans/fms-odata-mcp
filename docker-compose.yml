@@ -15,6 +15,9 @@ services:
       - FM_USER=your-username
       - FM_PASSWORD=your-password
       - FM_VERIFY_SSL=false
+      # Opt-in tools
+      - FM_ALLOW_SCHEMA_EDITS=false
+      - FM_ALLOW_WEBHOOKS=false
       # Server configuration
       - MCP_TRANSPORT=http
       - MCP_PORT=3333

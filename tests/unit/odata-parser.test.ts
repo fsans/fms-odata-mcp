@@ -559,6 +559,19 @@ describe('ODataParser', () => {
       expect(summary).toContain('100 total');
     });
 
+    test('should create summary with OData 4.01 @count', () => {
+      const response = {
+        '@context': 'test',
+        '@count': 100,
+        value: Array(10).fill({ id: 1 })
+      };
+
+      const summary = ODataParser.createQuerySummary(response);
+
+      expect(summary).toContain('10 record(s)');
+      expect(summary).toContain('100 total');
+    });
+
     test('should create summary without count', () => {
       const response = {
         '@odata.context': 'test',
@@ -607,6 +620,13 @@ describe('ODataParser', () => {
 
     test('preserves @odata.count when present', () => {
       const response: any = { '@odata.count': 90, value: [{ id: 1 }] };
+      const formatted = JSON.parse(ODataParser.formatQueryResponse(response));
+      expect(formatted.count).toBe(90);
+      expect(formatted.records).toEqual([{ id: 1 }]);
+    });
+
+    test('preserves OData 4.01 @count when present', () => {
+      const response: any = { '@count': 90, value: [{ id: 1 }] };
       const formatted = JSON.parse(ODataParser.formatQueryResponse(response));
       expect(formatted.count).toBe(90);
       expect(formatted.records).toEqual([{ id: 1 }]);
@@ -722,32 +742,48 @@ describe('ODataParser', () => {
   });
 
   describe('buildCastExpression', () => {
-    test('should append /Edm.<type> when called with bare type name', () => {
-      expect(ODataParser.buildCastExpression('StartDate', 'Int64')).toBe('StartDate/Edm.Int64');
+    test('uses function cast syntax with a bare type name', () => {
+      expect(ODataParser.buildCastExpression('StartDate', 'Int64')).toBe('cast(StartDate,Edm.Int64)');
     });
 
     test('should not double-prefix when type already starts with Edm.', () => {
-      expect(ODataParser.buildCastExpression('Amount', 'Edm.Decimal')).toBe('Amount/Edm.Decimal');
+      expect(ODataParser.buildCastExpression('Amount', 'Edm.Decimal')).toBe('cast(Amount,Edm.Decimal)');
     });
 
     test('should work for String type', () => {
-      expect(ODataParser.buildCastExpression('Amount', 'String')).toBe('Amount/Edm.String');
+      expect(ODataParser.buildCastExpression('Amount', 'String')).toBe('cast(Amount,Edm.String)');
     });
 
     test('should work for DateTimeOffset type', () => {
-      expect(ODataParser.buildCastExpression('CreatedAt', 'DateTimeOffset')).toBe('CreatedAt/Edm.DateTimeOffset');
+      expect(ODataParser.buildCastExpression('CreatedAt', 'DateTimeOffset')).toBe('cast(CreatedAt,Edm.DateTimeOffset)');
     });
 
     test('should produce a usable $filter fragment when compared', () => {
       const castPath = ODataParser.buildCastExpression('Amount', 'String');
       const filterExpr = `${castPath} eq '100'`;
-      expect(filterExpr).toBe("Amount/Edm.String eq '100'");
+      expect(filterExpr).toBe("cast(Amount,Edm.String) eq '100'");
     });
 
-    test('should produce joinable $select fragments', () => {
+    test('should produce composable filter fragments', () => {
       const a = ODataParser.buildCastExpression('StartDate', 'Int64');
       const b = ODataParser.buildCastExpression('Name', 'String');
-      expect([a, b].join(',')).toBe('StartDate/Edm.Int64,Name/Edm.String');
+      expect([a, b].join(' and ')).toBe('cast(StartDate,Edm.Int64) and cast(Name,Edm.String)');
+    });
+
+    test('double-quotes field names with spaces or non-ASCII characters', () => {
+      expect(ODataParser.buildCastExpression('some value', 'String')).toBe('cast("some value",Edm.String)');
+      expect(ODataParser.buildCastExpression('位置', 'String')).toBe('cast("位置",Edm.String)');
+      expect(ODataParser.buildCastExpression('"some value"', 'String')).toBe('cast("some value",Edm.String)');
+    });
+
+    test('builds a $compute assignment with a generated alias', () => {
+      expect(ODataParser.buildCastComputeExpression('first_name', 'String', 'first_name_String'))
+        .toBe('cast(first_name,Edm.String) as first_name_String');
+    });
+
+    test('generates safe deterministic cast aliases', () => {
+      expect(ODataParser.buildCastAlias('first_name', 'String')).toBe('first_name_String');
+      expect(ODataParser.buildCastAlias('9 lives', 'Int32')).toBe('cast_9_lives_Int32');
     });
   });
 

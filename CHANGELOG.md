@@ -7,6 +7,194 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [1.0.0] - 2026-12-28
+
+First release with coverage of the FileMaker OData feature set, verified against
+FileMaker Server 26.1.1. Versions 0.10.0 to 0.12.8 below were development milestones
+and were not published.
+
+### Highlights since 0.9.8
+
+- 12 new tools: database listing, cross joins, related records (get, create, link,
+  unlink) and webhooks. There are 54 tools with all options enabled.
+- `fm_odata_query_all_records` and the bulk create, update and delete tools work again;
+  they failed in every release from 0.9.0 to 0.9.8.
+- `id` can be used in queries without quoting it.
+
+### Upgrade notes
+
+- Webhook changes are off unless `FM_ALLOW_WEBHOOKS=true`.
+- `fm_odata_cast` returns `cast()` expressions and `$compute` assignments instead of
+  `Field/Edm.Type` paths. Pass the select form as `compute`, not `select`.
+
+---
+
+## [0.12.8] - 2026-12-28
+
+Checked on a live FileMaker Server 26.1.1.
+
+### Fixed
+
+- `fm_odata_query_all_records` could return only the first page and report no truncation,
+  because FileMaker Server 26 names the next-page link `@nextLink`, not `@odata.nextLink`.
+  Both forms are now followed, and stopping at `maxRecords` with a page pending is
+  reported as truncated.
+- `fm_odata_cast` did not quote field names containing spaces or non-ASCII characters.
+
+---
+
+## [0.12.7] - 2026-12-28
+
+Checked on a live FileMaker Server 26.1.1.
+
+### Fixed
+
+- `fm_odata_cast` produced `Field/Edm.Type` fragments and told callers to use them in
+  collection `$select` queries, which FileMaker rejects. Filter output now uses
+  `cast(field,Edm.Type)` and select output now produces `$compute` assignments with
+  generated aliases.
+
+### Added
+
+- Optional `compute` parameter on `fm_odata_query_records` and
+  `fm_odata_query_all_records` for server-side computed fields.
+
+## [0.12.6] - 2026-12-28
+
+Checked on a live FileMaker Server 26.1.1.
+
+### Fixed
+
+- Inline counts requested with `count: true` were omitted from query output because
+  FileMaker Server 26 returns the OData 4.01 `@count` annotation rather than the OData
+  4.0 `@odata.count` annotation. Both forms are now accepted.
+
+## [0.12.5] - 2026-12-28
+
+Checked on a live FileMaker Server 26.1.1.
+
+### Fixed
+
+- `fm_odata_query_all_records`, `fm_odata_create_records`, `fm_odata_update_records` and
+  `fm_odata_delete_records` failed in the built package with `require is not defined`.
+  This affects the releases from 0.9.0 to 0.9.8.
+- Batch delete sent a malformed `$batch` body and fell back to non-atomic parallel
+  deletes.
+
+---
+
+## [0.12.4] - 2026-12-28
+
+Checked on a live FileMaker Server 26.1.1.
+
+### Fixed
+
+- Queries naming the `id` field failed with error -1002. It is now double-quoted
+  automatically in filter, select, orderby, expand and apply expressions, cross joins,
+  counts and webhook definitions. It was previously documented as impossible to filter on.
+
+---
+
+## [0.12.3] - 2026-12-28
+
+Checked on a live FileMaker Server 26.1.1.
+
+### Fixed
+
+- `fm_odata_create_related_record` always failed with error -1009. The server does not
+  create through a relationship, so the record is now created in the related table and
+  linked, and deleted again if linking fails.
+
+---
+
+## [0.12.2] - 2026-12-27
+
+Checked on a live FileMaker Server 26.1.1, including webhook delivery to a local
+listener, which confirmed that `rowIDs` are ROWIDs and not primary key values.
+
+### Fixed
+
+- `fm_odata_get_field_value` failed with error 406: the server rejects an `Accept`
+  header that names `text/plain`.
+- Field value and container reads work for fields named like a table or `id`, by
+  retrying with the field ID (FileMaker Server 26+).
+
+---
+
+## [0.12.1] - 2026-12-27
+
+### Fixed
+
+- Get, update and delete (and field and container reads) accept compound keys such as
+  `42,'abc'` instead of quoting them as one string.
+- `fm_odata_invoke_webhook` now describes `rowIds` as FileMaker ROWIDs, and record key
+  descriptions say they are primary key values, not ROWIDs.
+
+### Security
+
+- Webhook list and get results mask credentials and query values in destination URLs.
+
+### Added
+
+- **`npm run test:live`** — smoke test against a throwaway database, skipped unless
+  `FM_LIVE_*` variables are set.
+
+### Changed
+
+- Documented `FM_ALLOW_WEBHOOKS` and the live test settings. The roadmap now defines 1.0.0
+  as FileMaker OData feature coverage.
+
+---
+
+## [0.12.0] - 2026-12-27
+
+Checked on a live FileMaker Server 26.1.1. Successful delivery by
+`fm_odata_invoke_webhook` was not checked, because the test destination was unresolvable.
+
+### Added
+
+- **Webhook tools** — `fm_odata_list_webhooks` and `fm_odata_get_webhook`, with header
+  values redacted.
+- **Opt-in webhook changes** (`FM_ALLOW_WEBHOOKS=true`) — `fm_odata_create_webhook`,
+  `fm_odata_invoke_webhook`, `fm_odata_delete_webhook` and
+  `fm_odata_delete_all_webhooks`.
+
+---
+
+## [0.11.0] - 2026-12-27
+
+Get, link and unlink were checked on a live FileMaker Server 26.1.1.
+
+### Added
+
+- **Relationship tools** — `fm_odata_get_related_records`,
+  `fm_odata_create_related_record`, `fm_odata_link_records` and
+  `fm_odata_unlink_records` (requires `confirm: true`).
+
+### Known limitations
+
+- `fm_odata_create_related_record` is not verified live: the test database's
+  relationships returned error -1009.
+
+---
+
+## [0.10.0] - 2026-12-27
+
+Checked on a live FileMaker Server 26.1.1.
+
+### Added
+
+- **`fm_odata_list_databases`** — lists the databases the account can access.
+- **`fm_odata_crossjoin`** — `$crossjoin` of unrelated tables with `$filter`,
+  `$expand`, `$orderby`, `$apply` and paging (100 rows by default).
+
+### Security
+
+- Updated dependencies to clear high-severity advisories (`axios` is now `~1.22.0`)
+  and added `npm audit --audit-level=high` to CI.
+
+---
+
 ## [0.9.8] - 2026-12-22
 
 Read-only checks on a live FileMaker Server 26.1.1 passed for `$apply` count,

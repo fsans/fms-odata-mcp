@@ -55,6 +55,21 @@ describe('OData URL building', () => {
       expect(getUrl()).toContain("contact('O''Brien')");
     });
 
+    test('compound key from @id is passed through', async () => {
+      await client.getRecord('contact', "42,'AB-1','CD-2'");
+      expect(getUrl()).toContain("contact(42,'AB-1','CD-2')");
+    });
+
+    test('compound key values are URL-encoded', async () => {
+      await client.getRecord('contact', "42,'a b#?/%','x@y.com, O''Brien'");
+      expect(getUrl()).toContain("contact(42,'a%20b%23%3F%2F%25','x@y.com,%20O''Brien')");
+    });
+
+    test.each(["1,abc", "1,'a') or ('b'", "1,'unterminated"])('malformed compound key %s stays a quoted string', async (id) => {
+      await client.getRecord('contact', id);
+      expect(getUrl()).toContain(`contact('${id.replace(/'/g, "''")}')`);
+    });
+
     test('negative numeric ID is unquoted', async () => {
       await client.getRecord('contact', '-5');
       expect(getUrl()).toContain("contact(-5)");
@@ -110,6 +125,14 @@ describe('OData URL building', () => {
       const orderbyIdx = url.indexOf('$orderby');
       expect(filterIdx).toBeLessThan(selectIdx);
       expect(selectIdx).toBeLessThan(orderbyIdx);
+    });
+
+    test('$compute option quotes id and keeps OData syntax readable to FileMaker', async () => {
+      await client.queryRecords('contact', {
+        compute: 'cast(id,Edm.String) as id_String',
+      });
+      const url = getUrl();
+      expect(url).toContain('$compute=cast(%22id%22,Edm.String)%20as%20id_String');
     });
 
     test('$apply option', async () => {

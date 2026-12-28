@@ -33,7 +33,7 @@ export const FM_FEATURE_MATRIX: Record<string, FeatureInfo> = {
   },
   cast: {
     minVersion: { major: 21, minor: 1, patch: 0, raw: "21.1.0" },
-    description: "OData type-cast property path expressions (FileMaker 2024)",
+    description: "OData cast() type coercion and $compute expressions (FileMaker 2024)",
     fallback: "Expression is still returned as-is; server may reject it at runtime",
   },
   build_filter: {

@@ -8,13 +8,15 @@ for AI assistants like Claude Desktop, Windsurf, Cursor, and Cline.
 
 ## Features
 
-- **42 MCP Tools** for FileMaker database operations (36 standard + 6 optional schema editing)
+- **54 MCP Tools** for FileMaker database operations (44 standard + 4 optional webhook + 6 optional schema editing)
 - **Multi-File Support** - Connect to multiple databases simultaneously (`fm_odata_connect_multi`)
 - **Session Management** - List and target active sessions per call
   (`fm_odata_list_active_sessions`, per-call `connection` param)
 - **Schema Discovery** - Merged schema across all active sessions (`fm_odata_describe_sessions`)
 - **Database Discovery** - Explore tables, fields, and metadata
 - **CRUD Operations** - Create, read, update, and delete records
+- **Relationships and Cross Joins** - Read, create, link and unlink related records; join unrelated tables
+- **Webhooks** - List webhooks; create, invoke and delete them when `FM_ALLOW_WEBHOOKS=true`
 - **Container Field Support** - Upload/download GIF, PNG, JPEG, TIFF, and PDF
   container content; read single scalar field values via `/{field}/$value`
 - **Secure Connections** - SSL support for self-signed certificates
@@ -358,7 +360,7 @@ Create a new contact with name "John Doe" and email "john@example.com"
 
 | Category          | Tools                                                                 |
 |-------------------|-----------------------------------------------------------------------|
-| **Discovery**     | `fm_odata_list_tables`, `fm_odata_get_metadata`, `fm_odata_get_service_document` |
+| **Discovery**     | `fm_odata_list_databases`, `fm_odata_list_tables`, `fm_odata_get_metadata`, `fm_odata_get_service_document`, `fm_odata_crossjoin` |
 | **Queries**       | `fm_odata_query_records`, `fm_odata_get_record`, `fm_odata_get_records`, `fm_odata_count_records` |
 | **CRUD**          | `fm_odata_create_record`, `fm_odata_update_record`, `fm_odata_delete_record` |
 | **FM 2024/2025+** | `fm_odata_aggregate`, `fm_odata_cast`, `fm_odata_build_filter` |
@@ -366,6 +368,8 @@ Create a new contact with name "John Doe" and email "john@example.com"
 | **Sessions**      | `fm_odata_list_active_sessions`, `fm_odata_describe_sessions` |
 | **Diagnostics**   | `fm_odata_get_server_version` |
 | **Config**        | `fm_odata_config_add_connection`, `fm_odata_config_remove_connection`, `fm_odata_config_list_connections`, `fm_odata_config_get_connection`, `fm_odata_config_set_default_connection` |
+| **Relationships** | `fm_odata_get_related_records`, `fm_odata_create_related_record`, `fm_odata_link_records`, `fm_odata_unlink_records` |
+| **Webhooks** | `fm_odata_list_webhooks`, `fm_odata_get_webhook`; with `FM_ALLOW_WEBHOOKS=true`: `fm_odata_create_webhook`, `fm_odata_invoke_webhook`, `fm_odata_delete_webhook`, `fm_odata_delete_all_webhooks` |
 | **Containers**    | `fm_odata_upload_container`, `fm_odata_download_container`, `fm_odata_get_field_value` |
 | **Schema (DDL)**  | `fm_odata_create_table`, `fm_odata_add_fields`, `fm_odata_delete_table`, `fm_odata_delete_field`, `fm_odata_create_index`, `fm_odata_delete_index` |
 
@@ -412,6 +416,7 @@ Create a new contact with name "John Doe" and email "john@example.com"
 | `FM_BATCH_MAX_ITEMS` | Max records per bulk create/update/delete call | No | `100` |
 | `FM_MAX_RECORDS` | Max records returned by `query_all_records` | No       | `10000` |
 | `FM_ALLOW_SCHEMA_EDITS` | Enable schema (DDL) tools             | No       | `false` |
+| `FM_ALLOW_WEBHOOKS` | Enable webhook create/invoke/delete tools | No | `false` |
 
 ### Credential scope and request boundaries
 
@@ -484,13 +489,14 @@ Count open cases per user:
 **`fm_odata_cast`** — server-side type coercion (FileMaker Server v21.1+ / FileMaker 2024):
 
 ```text
-Return StartDate as a number for arithmetic:
+Return StartDate as a computed numeric field:
   fields=[{field:"StartDate", type:"Int64"}], context="select"
-  → use result as $select value in fm_odata_query_records
+  → pass castExpression as the compute parameter of fm_odata_query_records
+     or fm_odata_query_all_records; the response contains the generated alias
 
 Cast Amount to String for text comparison in a filter:
   fields=[{field:"Amount", type:"String"}], context="filter"
-  → embed result in a $filter expression: Amount/Edm.String eq '100'
+  → embed result in a $filter expression: cast(Amount,Edm.String) eq '100'
 ```
 
 **`fm_odata_build_filter`** — parameterized filter builder (FileMaker Server v21.1+ / FileMaker 2024):
@@ -531,6 +537,62 @@ Merged schema with field comments and AI annotations:
 
 On v25 and older servers these options are ignored safely — call
 `fm_odata_get_server_version` first to check `metadata_comments` support.
+
+## Cross Joins
+
+`fm_odata_crossjoin` joins unrelated tables with `$crossjoin(T1,T2)`:
+
+```text
+tables: ["contact", "email"]
+filter: "contact/email eq email/address"
+expand: "contact($select=first_name),email($select=address)"
+```
+
+- Always pass `expand`. Without it FileMaker documents that only record references are
+  returned; 26.1.1 was observed to return every field of every table merged into one object.
+- Every table used in `filter` must also appear in `expand`, otherwise the server returns error 8309.
+- Use `$select` only inside `expand`; a top-level `$select` is rejected by the server.
+- Rows are flat. Same-named fields of different tables are returned as repeated JSON keys in
+  table order, so the response text is passed through unparsed.
+- `top` defaults to 100. `apply` and `orderby` need FileMaker Server 26.1.1+.
+
+## The `id` field
+
+FileMaker rejects an unquoted `id` in query expressions. The server adds the quotes for you, so
+`id gt 10`, `select: "id,name"` and `orderby: "id desc"` work as written. If you call FileMaker
+OData yourself, write `"id"`. In `apply`, avoid `top` as an alias name.
+
+## Record keys
+
+`recordId` is the primary key value shown in a record's `@id`, not the FileMaker ROWID. Tables
+with a compound key accept everything between the parentheses, for example `42,'abc'`.
+
+## Relationships
+
+The relationship tools follow relationships defined in the database. `recordId` and
+`relatedKey` are numeric primary key values; FileMaker rejects compound keys when changing references.
+
+- `fm_odata_link_records` and `fm_odata_unlink_records` check that the records exist (and, for
+  unlink, are related) because FileMaker reports success otherwise. Unlink requires `confirm: true`.
+- FileMaker Server 26.1.1 rejects creating through a relationship (error -1009), even when the
+  relationship allows record creation. `fm_odata_create_related_record` then creates the record in
+  the related table, links it, and deletes it again if linking fails. This is not atomic.
+- `$select` is not offered on related records: FileMaker reads a field named like a table
+  (for example `address`) as a relationship and returns a different entity.
+
+## Webhooks
+
+A webhook sends database records to an outside URL, so a prompt-injected agent could use one
+to leak data. The tools that create, invoke or delete webhooks are hidden and refused unless
+`FM_ALLOW_WEBHOOKS=true`. Enable it only when you need it, with a least-privilege account.
+
+- Destinations must be `http` or `https` URLs without embedded credentials.
+- Header values, URL credentials and query values are shown as `***` in list and get results.
+  Secrets placed in the URL path are not masked.
+- `fm_odata_invoke_webhook` takes FileMaker ROWIDs, which differ from the key in `@id`. Read
+  them with `$select=ROWID`.
+- Delete tools require `confirm: true`. Before FileMaker Server 26.1.1,
+  `fm_odata_delete_all_webhooks` deletes webhooks one by one.
 
 ## Container Fields
 
